@@ -41,5 +41,10 @@ export async function proxy(req: NextRequest) {
 }
 
 export const config = {
-  matcher: ['/admin/:path*', '/api/:path*'],
+  matcher: [
+    '/admin/:path*',
+    // These GET-only routes are public reads or authenticate in the handler.
+    // Keep writes and admin routes behind the request-origin and rate checks.
+    '/api/((?!(?:contest-update|live-scores|sweat|health|operations/health|cron/worker)$).*)',
+  ],
 }

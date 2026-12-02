@@ -15,8 +15,7 @@ export const LIVE_CDN_SECONDS = 10
 export const IDLE_CDN_SECONDS = 300
 export const LIVE_POLL_MS = 15_000
 export const IDLE_POLL_MS = 300_000
-// Before the first successful response, try again within a minute.
-export const RETRY_MS = 60_000
+export const LIVE_WINDOW_MS = 6 * 60 * 60 * 1000
 
 export interface ScheduledGame {
   state: 'pre' | 'in' | 'post' | string
@@ -33,7 +32,10 @@ function lookAhead(games: ScheduledGame[], hasLive: boolean, now: number): Next 
     if (game.state !== 'pre' || game.timeTbd) continue
     const tip = new Date(game.kickoff).getTime()
     if (isNaN(tip)) continue
-    if (tip <= now) return { live: true }
+    if (tip <= now) {
+      if (now - tip <= LIVE_WINDOW_MS) return { live: true }
+      continue
+    }
     if (nextTip === null || tip < nextTip) nextTip = tip
   }
   return { live: false, nextTip }

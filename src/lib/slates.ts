@@ -96,7 +96,7 @@ export async function renumberSlates(
 
 // Cache the day's first tip on the slate so the pick page and the crons don't
 // each re-derive it from the games.
-export async function refreshLockTime(db: SupabaseClient, slateId: string): Promise<void> {
+export async function refreshLockTime(db: SupabaseClient, slateId: string): Promise<boolean> {
   // Announced tips only — a placeholder time would lock the slate at 11pm
   // the previous night. Null when nothing on the day has a time yet.
   const { data, error: gameError } = await db
@@ -113,6 +113,7 @@ export async function refreshLockTime(db: SupabaseClient, slateId: string): Prom
   const tip = data?.[0]?.tip_time ?? null
   const previous = slate?.locks_at
   const locksAt = previous && (!tip || new Date(previous) <= new Date(tip)) ? previous : tip
+  if (previous === locksAt) return false
   const { error } = await db.from('slates').update({ locks_at: locksAt }).eq('id', slateId)
   if (error) throw error
   // REL-04: the lock stays at or before the first tip, so it can only move
@@ -128,4 +129,5 @@ export async function refreshLockTime(db: SupabaseClient, slateId: string): Prom
     const picked = slate?.is_active || soon ? true : ((await db.from('picks').select('id', { count: 'exact', head: true }).eq('slate_id', slateId)).count ?? 0) > 0
     if (slate?.is_active || soon || picked) await db.rpc('record_incident', { p_key: `lock-moved-earlier:${slateId}`, p_impact: 'A game was scheduled earlier, so this day now locks earlier than first published. Tell players.', p_correlation: randomUUID(), p_detail: JSON.stringify(detail) }).then(() => {}, () => {})
   }
+  return true
 }

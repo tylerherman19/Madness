@@ -3,6 +3,7 @@ import { getDb, getEffectiveNow } from '@/lib/testMode'
 import { requireAdmin, requireCron } from '@/lib/api'
 import { runAutoAssignNow } from '@/lib/autoAssign'
 import { serverError } from '@/lib/alerts'
+import { legacyCronResponse } from '@/lib/schedulerHealth'
 
 // Per-player DB round trips plus awaited emails — allow a big no-pick cohort.
 export const maxDuration = 300
@@ -18,7 +19,7 @@ export const maxDuration = 300
 export async function GET(req: NextRequest) {
   const unauthorized = requireCron(req)
   if (unauthorized) return unauthorized
-  return run()
+  return await legacyCronResponse() ?? run()
 }
 
 export async function POST() {

@@ -1,6 +1,6 @@
 'use client'
 
-import { useRef, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { useViewerTimeZone } from '@/app/components/LocalTime'
 import TeamLogo from '@/app/components/TeamLogo'
 import { formatClock } from '@/lib/deadline'
@@ -10,8 +10,8 @@ import s from '@/app/components/pp.module.css'
 
 const rule = 'New for 2027: Choose two teams from either day of the Elite Eight. Submit both before Saturday’s first tip.'
 
-export default function EliteEightForm({ gameRows, savedPicks, locked, resultPending, teamBrands }: {
-  gameRows: GameRow[]; savedPicks: SavedPick[]; locked: boolean; resultPending: boolean; teamBrands: TeamBrandDirectory
+export default function EliteEightForm({ gameRows, savedPicks, locked: serverLocked, resultPending, teamBrands, serverNow }: {
+  gameRows: GameRow[]; savedPicks: SavedPick[]; locked: boolean; resultPending: boolean; teamBrands: TeamBrandDirectory; serverNow: string
 }) {
   const zone = useViewerTimeZone()
   const [saved, setSaved] = useState(savedPicks)
@@ -20,10 +20,20 @@ export default function EliteEightForm({ gameRows, savedPicks, locked, resultPen
   const [uncertain, setUncertain] = useState(false)
   const [message, setMessage] = useState('')
   const [error, setError] = useState(false)
+  const [clockLocked, setClockLocked] = useState(false)
   const request = useRef<string | null>(null)
   const name = (team: string) => brandFor(team, teamBrands).name
   const games = [...gameRows].sort((a, b) => a.kickoff.localeCompare(b.kickoff))
   const lockedAt = games[0]?.deadline
+  const locked = serverLocked || clockLocked
+  useEffect(() => {
+    if (!lockedAt || serverLocked) return
+    // A fast device clock must never disable a pick before the server deadline.
+    const wait = Math.max(0, Date.parse(lockedAt) - Date.parse(serverNow))
+    if (wait >= 2 ** 31 - 1) return
+    const timer = window.setTimeout(() => setClockLocked(true), wait)
+    return () => window.clearTimeout(timer)
+  }, [lockedAt, serverLocked, serverNow])
   const changed = saved.length !== 2 || selected.some(team => !saved.some(p => p.team === team))
   const disabled = selected.length !== 2 || locked || resultPending || busy || (!changed && !uncertain)
   const showHint = selected.length !== 2 && !locked

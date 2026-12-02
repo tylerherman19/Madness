@@ -187,9 +187,8 @@ export default function PickForm({
     }
     check()
     const clock = window.setInterval(check, 1000)
-    const refresh = window.setInterval(() => { if(!document.hidden) router.refresh() }, 30_000 + Math.floor(Math.random()*5000))
-    return () => { window.clearInterval(clock); window.clearInterval(refresh) }
-  }, [gameRows, router, serverNow, slateId])
+    return () => window.clearInterval(clock)
+  }, [gameRows, serverNow, slateId])
 
   // The pick a new selection replaces: the one being changed, or the only
   // editable one when every slot is already filled.

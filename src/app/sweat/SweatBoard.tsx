@@ -5,7 +5,8 @@ import type { SweatGame, SweatResponse } from '@/app/api/sweat/route'
 import { tipTime } from '@/lib/poolTheme'
 import { formatClock } from '@/lib/deadline'
 import { useViewerTimeZone } from '@/app/components/LocalTime'
-import { RETRY_MS, nextPollMs } from '@/lib/livePolling'
+import { nextPollMs } from '@/lib/livePolling'
+import { fetchPollValue, pollWhileVisible } from '@/lib/visiblePolling'
 import { SweatBoardSkeleton } from '@/app/components/PoolLoading'
 import TeamLogo from '@/app/components/TeamLogo'
 import type { TeamBrandDirectory } from '@/lib/teamBrand'
@@ -57,26 +58,17 @@ export default function SweatBoard({
   const [showOthers, setShowOthers] = useState(false)
   const live = data?.hasLiveGames ?? false
 
-  useEffect(() => {
-    let cancelled = false
-    let timer: number | undefined
-    // A failed request keeps the timing of the last good one.
-    let body: SweatResponse | null = null
-    async function load() {
-      try {
-        const res = await fetch(sweatUrl(sandbox))
-        if (!res.ok) throw new Error()
-        body = await res.json()
-        if (!cancelled) { setData(body); setUpdated(new Date()); setError(false) }
-      } catch {
-        if (!cancelled) setError(true)
-      }
-      const schedule = (body?.games ?? []).map((game) => ({ state: game.state, kickoff: game.kickoff, timeTbd: game.statusText.toLowerCase().includes('tbd') }))
-      if (!cancelled) timer = window.setTimeout(load, body ? nextPollMs(schedule, body.hasLiveGames) : RETRY_MS)
-    }
-    load()
-    return () => { cancelled = true; window.clearTimeout(timer) }
-  }, [retry, sandbox])
+  useEffect(() => pollWhileVisible({
+    load: (signal) => fetchPollValue<SweatResponse>(sweatUrl(sandbox), signal),
+    onValue: (body) => { setData(body); setUpdated(new Date()); setError(false) },
+    onError: () => setError(true),
+    delay: (body) => {
+      const schedule = body.games.map((game) => ({
+        state: game.state, kickoff: game.kickoff, timeTbd: game.statusText.toLowerCase().includes('tbd'),
+      }))
+      return nextPollMs(schedule, body.hasLiveGames)
+    },
+  }), [retry, sandbox])
 
   // The feed sends the brands for every game it shows; the page's own set
   // covers the first paint.

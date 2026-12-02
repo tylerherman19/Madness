@@ -1,0 +1,40 @@
+name: Check Madness Hobby CPU budget
+
+on:
+  workflow_dispatch:
+    inputs:
+      rolling_minutes:
+        description: Team-wide Fluid Active CPU minutes from Vercel's Last 30 Days view
+        required: true
+        type: number
+      projected_minutes:
+        description: Optional projected Active CPU minutes for a 30-day window
+        required: false
+        type: string
+
+permissions:
+  contents: read
+
+concurrency:
+  group: madness-hobby-cpu
+  cancel-in-progress: false
+
+jobs:
+  budget:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - name: Evaluate metered CPU and apply the optional-work threshold
+        env:
+          ROLLING_CPU_MINUTES: ${{ inputs.rolling_minutes }}
+          PROJECTED_CPU_MINUTES: ${{ inputs.projected_minutes }}
+          SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
+          SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
+        run: node scripts/check-hobby-cpu.mjs

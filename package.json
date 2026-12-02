@@ -11,7 +11,7 @@
     "test:db": "node scripts/test-memo-integrity.mjs && node scripts/test-seed-and-audit.mjs && node scripts/test-march-2027.mjs && node scripts/test-elite-late-assignment.mjs",
     "test:tournament": "node scripts/test-tournament.mjs && node scripts/test-delivery.mjs && node scripts/test-schedule-sync.mjs",
     "test:resolution": "node scripts/test-result-resolution.mjs",
-    "test:operations": "node scripts/test-operations.mjs && node scripts/test-password-reset.mjs && node scripts/test-private-backup.mjs",
+    "test:operations": "node scripts/test-operations.mjs && node scripts/test-password-reset.mjs && node scripts/test-private-backup.mjs && node scripts/test-hobby-scheduler.mjs && node scripts/test-hobby-contest-update.mjs && node --test scripts/test-hobby-cpu.mjs",
     "test:e2e": "playwright test",
     "test:e2e:legacy": "FIXTURE_LEGACY_SCHEMA=true TOURNAMENT_RELIABILITY_TEST_MODE=false playwright test --grep 'malformed|reserved|signup|failed login|reset link|pick retry|signed unsubscribe|unauthenticated jobs|signed email callbacks|deadline crossing|lost pick response'"
   },
@@ -21,7 +21,7 @@
     "bcryptjs": "^3.0.3",
     "date-fns-tz": "^3.2.0",
     "jose": "^6.2.3",
-    "next": "16.4.2",
+    "next": "16.4.6",
     "react": "19.2.4",
     "react-dom": "19.2.4",
     "resend": "^6.14.0",
@@ -39,7 +39,7 @@
     "@types/react-dom": "^19",
     "@types/uuid": "^10.0.0",
     "eslint": "^9",
-    "eslint-config-next": "16.4.2",
+    "eslint-config-next": "16.4.6",
     "pg": "^8.23.1",
     "tailwindcss": "^4",
     "typescript": "^5"

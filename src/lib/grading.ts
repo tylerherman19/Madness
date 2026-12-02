@@ -79,11 +79,12 @@ export async function gradeSlatePicks(
 
   if (recomputed) {
     // Statuses were recomputed from current results in the database; report who survived this slate.
+    const incomplete = new Set(picks.filter(pick => !pick.loss_excused && !winners.has(pick.team)).map(pick => pick.player_id))
     const survivors = new Map<string, string>()
     for (const pick of picks ?? []) {
       const player = pick.players
-      if (!player || player.status !== 'alive' || survivors.has(player.id)) continue
-      if (picks.filter((row) => row.player_id === player.id).every((row) => row.loss_excused || winners.has(row.team))) survivors.set(player.id, player.full_name)
+      if (!player || player.status !== 'alive' || incomplete.has(player.id) || survivors.has(player.id)) continue
+      survivors.set(player.id, player.full_name)
     }
     return { eliminated: recomputed.eliminated, advanced: [...survivors.values()], restored: recomputed.restored, needsManualRestore: recomputed.manual }
   }

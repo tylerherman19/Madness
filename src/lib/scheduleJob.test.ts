@@ -20,7 +20,7 @@ function runSchedule(failing: string[] = []) {
     } },
     './pool': { getPoolConfig: async () => ({ season_year: 2027 }) },
     './incidents': { resolveRecoveredForWorkload: async (_db: unknown, workload: string) => { recovered.push(workload) } },
-    './grading': {}, './seasonData': {}, './revalidateContest': { revalidateContest() {} },
+    './grading': {}, './seasonData': {}, './db': {}, './revalidateContest': { revalidateContest() {} },
   }
   const exports: { runTournamentJob?: (db: unknown, kind: string, now: Date) => Promise<unknown> } = {}
   new Function('require', 'exports', ts.transpileModule(readFileSync(new URL('./tournamentJobs.ts', import.meta.url), 'utf8'), {

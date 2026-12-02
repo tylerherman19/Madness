@@ -269,7 +269,13 @@ for (const schema of ['public', 'sandbox']) {
   )
 }
 await db.exec('set search_path=public,pg_catalog')
+await db.exec('update madness_scheduler_state set enabled=true, request_id=154 where id; set role service_role')
 const backup = await scalar('select contest_backup()')
+assert.ok(backup.tables.madness_pending_grading.length > 0, 'Grading revisions survive backup')
+assert.equal('madness_scheduler_state' in backup.tables, false, 'Transient scheduler dispatch state stays outside backups')
+await db.exec('reset role; create table public.unclassified_backup_fixture(id integer); set role service_role')
+await assert.rejects(db.query('select contest_backup()'), /Unrecognized application table/)
+await db.exec('reset role; drop table public.unclassified_backup_fixture')
 const restored = await restoreCheck(backup)
 assert.ok(restored.tables >= 22)
 console.log(

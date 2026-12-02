@@ -4,7 +4,7 @@ import type { LiveScoresResponse } from '@/app/api/live-scores/route'
 import s from './pp.module.css'
 import TeamLogo from './TeamLogo'
 import { TickerSkeleton } from './PageSkeletons'
-import { RETRY_MS, nextPollMs } from '@/lib/livePolling'
+import { useLiveScores } from './useLiveScores'
 
 // The ticker is one continuous velocity, never a stop-and-restart. Left alone it
 // cruises; a swipe injects velocity; friction relaxes that velocity back toward
@@ -27,9 +27,8 @@ type Drag = {
 }
 
 export default function LiveTicker({ label, sandbox = false }: { label?: string | null; sandbox?: boolean }) {
-  const [data, setData] = useState<LiveScoresResponse | null>(null)
+  const { data, settled } = useLiveScores(sandbox)
   const [paused, setPaused] = useState(false)
-  const [settled, setSettled] = useState(false)
   const [reduceMotion, setReduceMotion] = useState(false)
   const [copyCount, setCopyCount] = useState(MIN_COPIES)
 
@@ -42,35 +41,6 @@ export default function LiveTicker({ label, sandbox = false }: { label?: string 
   const velocity = useRef(CRUISE)
   const cruising = useRef(true)
   const drag = useRef<Drag>({ active: false, pointerId: -1, lastX: 0, lastAt: 0 })
-
-  // The browser may reuse a response for 5 seconds, so moving between pages
-  // shows the last scores straight away. Test-mode browsers read their own,
-  // never-cached address (see the route).
-  useEffect(() => {
-    let dead = false
-    let timer: number | undefined
-    // A failed request keeps the timing of the last good one.
-    let body: LiveScoresResponse | null = null
-    const load = async () => {
-      try {
-        const response = await fetch(sandbox ? '/api/live-scores?sandbox=1' : '/api/live-scores')
-        if (response.ok) body = await response.json()
-        if (response.ok && !dead) setData(body)
-      } catch {
-        // Keep the last successful scoreboard on a transient network failure.
-      } finally {
-        if (!dead) {
-          setSettled(true)
-          timer = window.setTimeout(load, body ? nextPollMs(body.games, body.hasLiveGames) : RETRY_MS)
-        }
-      }
-    }
-    load()
-    return () => {
-      dead = true
-      window.clearTimeout(timer)
-    }
-  }, [sandbox])
 
   useEffect(() => {
     const query = window.matchMedia('(prefers-reduced-motion: reduce)')

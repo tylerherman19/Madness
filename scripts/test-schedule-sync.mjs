@@ -25,7 +25,7 @@ const { syncSlateFromEspn } = await loadTs('src/lib/espnSync.ts', {
  './espn': {...espn, fetchDayScoreboard: async () => feed, fetchApRankings: async () => ({})},
  './slates': {
   getOrCreateSlate: async (_db, date) => {hooks.push(['create', date]); return {id: 'new-slate'}},
-  refreshLockTime: async (_db, id) => hooks.push(['lock', id]),
+  refreshLockTime: async (_db, id) => { hooks.push(['lock', id]); return false },
   renumberSlates: async () => hooks.push(['renumber']),
  },
 })
@@ -89,9 +89,9 @@ function fixture({games = [], slates = [], picks = [], directoryError = false, s
   },
  }
 }
-async function run(client, events, failedGroups = []) {
+async function run(client, events, failedGroups = [], options = {}) {
  hooks = []; feed = {events, failedGroups}
- return syncSlateFromEspn(client, '20261101', 2026)
+ return syncSlateFromEspn(client, '20261101', 2026, options)
 }
 const oldFlag = process.env.TOURNAMENT_RELIABILITY_ENABLED
 const oldAutomation = process.env.AUTOMATION_V2_ENABLED
@@ -145,6 +145,15 @@ try {
   ['A', 'B', 72, 78, 'away_win'],
   'A neutral-site flip preserves the pick linkage and credits the actual winner',
  )
+ const repeat = fixture({games: safe.state.games.map(game => ({...game, tip_time: game.tip_time.replace('Z', '+00:00')})), slates: currentDay, picks: picked})
+ const unchanged = await run(repeat, [reversed], [], {skipUnchanged: true})
+ assert.equal(unchanged.changed, false)
+ assert.equal(unchanged.gamesSynced, 1, 'An unchanged event still counts as verified')
+ assert.ok(!repeat.calls.some(call => call.table === 'games' && call.action === 'upsert'), 'Unchanged results write no game rows')
+ const scoreUpdate = structuredClone(reversed)
+ scoreUpdate.competitions[0].competitors[0].score = '80'
+ assert.equal((await run(repeat, [scoreUpdate], [], {skipUnchanged: true})).changed, true)
+ assert.equal(repeat.state.games[0].away_score, 80)
  const changed = structuredClone(reversed)
  changed.competitions[0].competitors[1].team = {id: '3', abbreviation: 'C'}
  const unaffected = {...event(), id: 'unaffected'}
