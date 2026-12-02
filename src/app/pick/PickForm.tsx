@@ -168,27 +168,23 @@ export default function PickForm({
   }, [deadline, slateId, viewerZone])
 
   useEffect(() => {
-    const receivedAt = Date.now()
-    const check = () => {
-      const deadline = gameRows[0]?.deadline
-      // Server time plus elapsed time: immune to a wrong device clock (a fast
-      // phone must not lock early). The server enforces the real lock.
-      if (deadline && new Date(serverNow).getTime() + Date.now() - receivedAt >= new Date(deadline).getTime()) {
-        // USE-01: a selection that was never submitted is not a pick. Say so
-        // plainly before the board turns into the locked view.
-        const { selected: unsaved, lockText: at, name: label, submitting: saving } = live.current
-        if (unsaved && !saving) {
-          const text = `Picks locked at ${at} before you submitted. ${label(unsaved)} was not saved.`
-          setError(text)
-          writeFlash(slateId, 'error', text)
-        }
-        setClockLocked(true)
+    if (!deadline) return
+    // Base the wait on server time. If the shared update arrives first, the
+    // same mounted form still holds the unsaved selection when it receives lock.
+    const delay = serverLocked ? 0 : Math.max(0, Date.parse(deadline) - Date.parse(serverNow))
+    if (!Number.isFinite(delay) || delay >= 2 ** 31 - 1) return
+    const timer = window.setTimeout(() => {
+      const { selected: unsaved, lockText: at, name: label, submitting: saving } = live.current
+      if (unsaved && !saving) {
+        const text = `Picks locked at ${at} before you submitted. ${label(unsaved)} was not saved.`
+        setError(text)
+        writeFlash(slateId, 'error', text)
+        setSelected(null)
       }
-    }
-    check()
-    const clock = window.setInterval(check, 1000)
-    return () => window.clearInterval(clock)
-  }, [gameRows, serverNow, slateId])
+      setClockLocked(true)
+    }, delay)
+    return () => window.clearTimeout(timer)
+  }, [deadline, serverLocked, serverNow, slateId])
 
   // The pick a new selection replaces: the one being changed, or the only
   // editable one when every slot is already filled.

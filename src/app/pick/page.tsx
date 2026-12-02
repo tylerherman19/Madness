@@ -237,7 +237,7 @@ export default async function PickPage() {
 
   return shell(
     <PickForm
-      key={`${data.slateId}:${data.locked}:${data.savedPicks.map(p => `${p.id}/${p.team}/${p.autoAssigned}`).join(",")}`}
+      key={`${data.slateId}:${data.savedPicks.map(p => `${p.id}/${p.team}/${p.autoAssigned}`).join(",")}`}
       slateId={data.slateId}
       gameRows={data.gameRows}
       usedTeams={data.usedTeams}
