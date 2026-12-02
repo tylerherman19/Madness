@@ -28,6 +28,7 @@ export interface SyncResult {
   slateId?: string
   gamesSynced?: number
   teamsSeen?: number
+  changed?: boolean
   // Failed conferences or validation/review gates. Never prune an incomplete feed.
   partial?: string[]
   reviewGames?: string[]
@@ -50,7 +51,7 @@ export async function syncSlateFromEspn(
   supabase: SupabaseClient,
   yyyymmdd: string,
   seasonYear: number,
-  { revalidateSeconds = 0 }: { revalidateSeconds?: number } = {}
+  { revalidateSeconds = 0, skipUnchanged = false }: { revalidateSeconds?: number; skipUnchanged?: boolean } = {}
 ): Promise<SyncResult> {
   const requestedDate = `${yyyymmdd.slice(0, 4)}-${yyyymmdd.slice(4, 6)}-${yyyymmdd.slice(6, 8)}`
   if (!/^\d{8}$/.test(yyyymmdd) || !Number.isFinite(Date.parse(`${requestedDate}T12:00:00Z`)) ||
@@ -102,7 +103,7 @@ export async function syncSlateFromEspn(
   const reliable = process.env.TOURNAMENT_RELIABILITY_ENABLED === 'true'
   try {
     storedGames = await selectAllIn<StoredGame>(events.map(event => event.id), (batch, from, to) =>
-      supabase.from('games').select(`id,espn_event_id,slate_id,home_team,away_team,result${reliable ? ',home_team_id,away_team_id,result_source' : ''}`)
+      supabase.from('games').select(`id,espn_event_id,slate_id,home_team,away_team,result${reliable ? ',home_team_id,away_team_id,result_source' : ''}${skipUnchanged ? ',home_seed,away_seed,tip_time,time_tbd,round_label,region,venue,tv,status_state,period,display_clock,home_score,away_score' : ''}`)
         .in('espn_event_id', batch).order('id').range(from, to))
     storedSlates = await selectAllIn<{ id: string; slate_date: string }>(storedGames.map(game => game.slate_id), (batch, from, to) =>
       supabase.from('slates').select('id,slate_date').in('id', batch).order('id').range(from, to))
@@ -149,6 +150,7 @@ export async function syncSlateFromEspn(
 
   const teamRows = new Map<string, Record<string, unknown>>()
   let totalGames = 0
+  let changed = false
   let primarySlateId: string | undefined
 
   for (const [slateDate, dayEvents] of byDate) {
@@ -254,32 +256,39 @@ export async function syncSlateFromEspn(
     }
 
     if (rows.length > 0) {
-      // Conflict on the ESPN event id — the same game arriving from two
-      // conference calls updates one row rather than inserting twice.
-      const { data: saved, error } = await supabase
-        .from('games')
-        .upsert(rows, { onConflict: 'espn_event_id' })
-        .select('id,espn_event_id')
-      if (error) {
-        return { ok: false, error: `Failed to save games: ${error.message}` }
+      const writes = skipUnchanged ? rows.filter(row => {
+        const stored = storedByEvent.get(row.espn_event_id)
+        return !stored || Object.entries(row).some(([key, value]) =>
+          key === 'tip_time' && typeof stored[key] === 'string' && typeof value === 'string'
+            ? Date.parse(stored[key]) !== Date.parse(value)
+            : stored[key] !== value)
+      }) : rows
+      let saved: { id: string; espn_event_id: string }[] = []
+      if (writes.length) {
+        // Conflict on ESPN id preserves one row for conference overlaps.
+        const { data, error } = await supabase.from('games')
+          .upsert(writes, { onConflict: 'espn_event_id' }).select('id,espn_event_id')
+        if (error) return { ok: false, changed, error: `Failed to save games: ${error.message}` }
+        saved = data ?? []
+        changed ||= saved.length > 0
       }
-      if (!saved || saved.length !== rows.length) {
+      if (saved.length !== writes.length) {
         // 028 skips protected rows and records the incident atomically. A
         // smaller representation also fails closed if a response is truncated.
-        const savedIds = new Set(saved?.map(row => row.espn_event_id))
-        const missing = rows.filter(row => !savedIds.has(row.espn_event_id))
+        const savedIds = new Set(saved.map(row => row.espn_event_id))
+        const missing = writes.filter(row => !savedIds.has(row.espn_event_id))
         const known = new Map(storedGames.map(game => [game.espn_event_id, game.id]))
         if (missing.some(row => !known.has(row.espn_event_id))) {
-          return { ok: false, error: 'Could not verify all game writes.' }
+          return { ok: false, changed, error: 'Could not verify all game writes.' }
         }
         for (const row of missing) held.set(row.espn_event_id, known.get(row.espn_event_id)!)
         await recordScheduleReview(supabase, reliable, requestedDate, [...held.values()])
       }
-      totalGames += saved?.length ?? 0
+      totalGames += rows.length - writes.length + saved.length
       // ESPN calls a never-graded game final but the parser cannot trust it
       // (equal scores, contradictory flags, a third competitor): it would
       // stay pending with no sign why, so the organizer is told.
-      const savedIds = new Map((saved ?? []).map((row) => [row.espn_event_id as string, row.id as string]))
+      const savedIds = new Map(saved.map(row => [row.espn_event_id, row.id]))
       for (const incoming of dayEvents) {
         const known = storedByEvent.get(incoming.id)
         const gameId = known?.id ?? savedIds.get(incoming.id)
@@ -294,13 +303,16 @@ export async function syncSlateFromEspn(
     }
 
     if (slateDate === requestedDate && failedGroups.length === 0 && !held.size) {
-      if (!await pruneMissingGames(supabase, slateId, new Set(rows.map((r) => r.espn_event_id)))) {
-        return { ok: false, error: 'Schedule cleanup was incomplete; saved games were kept for review.', partial: ['schedule-review'] }
+      const removed = await pruneMissingGames(supabase, slateId, new Set(rows.map(row => row.espn_event_id)))
+      changed ||= removed.count > 0
+      if (!removed.ok) {
+        return { ok: false, changed, error: 'Schedule cleanup was incomplete; saved games were kept for review.', partial: ['schedule-review'] }
       }
     }
 
     // Manual games count; placeholder tips do not.
-    await refreshLockTime(supabase, slateId)
+    const lockChanged = await refreshLockTime(supabase, slateId)
+    changed ||= lockChanged
     // Save the AP snapshot the tournament auto-pick breaks seed-line ties
     // with, refreshed until lock and fixed after it. An empty (failed) read
     // never replaces a saved one. Durable automation requires the column;
@@ -316,18 +328,22 @@ export async function syncSlateFromEspn(
   // A permitted move of an unpicked event also changes its previous day's
   // earliest tip. The database refreshes both pre-lock assignment snapshots.
   for (const slate of storedSlates) {
-    if (slate.slate_date !== requestedDate) await refreshLockTime(supabase, slate.id)
+    if (slate.slate_date !== requestedDate) {
+      const lockChanged = await refreshLockTime(supabase, slate.id)
+      changed ||= lockChanged
+    }
   }
 
   await renumberSlates(supabase, seasonYear)
 
   if (teamRows.size > 0) {
     const { error } = await supabase.from('teams').upsert([...teamRows.values()], { onConflict: 'abbr' })
-    if (error) return { ok: false, error: `Failed to save team directory: ${error.message}` }
+    if (error) return { ok: false, changed, error: `Failed to save team directory: ${error.message}` }
   }
 
   if (!currentActive && primarySlateId) {
-    await supabase.from('slates').update({ is_active: true }).eq('id', primarySlateId)
+    const { error } = await supabase.from('slates').update({ is_active: true }).eq('id', primarySlateId)
+    changed ||= !error
   }
 
   if (primarySlateId) {
@@ -342,12 +358,14 @@ export async function syncSlateFromEspn(
     slateId: primarySlateId,
     gamesSynced: totalGames,
     teamsSeen: teamRows.size,
+    changed,
     partial: failedGroups.length > 0 ? failedGroups : undefined,
     reviewGames: held.size ? [...held.values()] : undefined,
   }
 }
 
 interface StoredGame {
+  [key: string]: unknown
   id: string
   espn_event_id: string
   slate_id: string
@@ -411,7 +429,7 @@ async function pruneMissingGames(
   supabase: SupabaseClient,
   slateId: string,
   listed: Set<string>
-): Promise<boolean> {
+): Promise<{ ok: boolean; count: number }> {
   let stored: StoredGame[]
   let picks: { team: string }[]
   try {
@@ -421,7 +439,7 @@ async function pruneMissingGames(
       selectAllIn<{ team: string }>([slateId], (batch, from, to) => supabase.from('picks')
         .select('id,team').in('slate_id', batch).order('id').range(from, to)),
     ])
-  } catch { return false }
+  } catch { return { ok: false, count: 0 } }
   const pickedTeams = new Set(picks.map(pick => pick.team))
 
   const staleIds: string[] = []
@@ -436,9 +454,10 @@ async function pruneMissingGames(
   }
   if (staleIds.length > 0) {
     const { data, error } = await supabase.from('games').delete().in('id', staleIds).select('id')
-    if (error || data?.length !== staleIds.length) return false
+    const count = data?.length ?? 0
+    return { ok: !error && count === staleIds.length, count }
   }
-  return true
+  return { ok: true, count: 0 }
 }
 
 export function isEspnSourced(espnEventId: string): boolean {

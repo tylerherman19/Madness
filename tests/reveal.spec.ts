@@ -7,6 +7,10 @@ test('public feeds hide picks until the stored lock, for anonymous and signed-in
  expect((await request.post('/api/auth/login',{data:{email:'player+test@example.test',password:'FixturePass123!'}})).ok()).toBeTruthy()
  expect((await request.post('/api/picks',{data:{slate_id:slate,team:'A'}})).ok()).toBeTruthy()
  const anonymous=await playwright.request.newContext({baseURL})
+ const update=await anonymous.get('/api/contest-update')
+ const signal=await update.json()
+ expect(Object.keys(signal).sort()).toEqual(['boardVersion','busy','conserve','nextLock','pickVersion'])
+ expect(update.headers()['cache-control']).toMatch(/^public, max-age=0, s-maxage=\d+$/)
  for(const client of [anonymous,request]){
   const sweat=await client.get('/api/sweat')
   expect(sweat.ok()).toBeTruthy()
@@ -29,7 +33,7 @@ test('public feeds hide picks until the stored lock, for anonymous and signed-in
  await expect(anonymousPage.getByLabel('Your status')).toContainText('Picks are hidden until')
  await page.context().browser()?.close();await anonymousPage.context().browser()?.close()
  // Outside test mode the sandbox parameter cannot be used to skip the CDN.
- for(const path of ['/api/sweat?sandbox=1','/api/live-scores?sandbox=1']){
+ for(const path of ['/api/sweat?sandbox=1','/api/live-scores?sandbox=1','/api/contest-update?sandbox=1']){
   const bypass=await anonymous.get(path,{maxRedirects:0})
   expect(bypass.status()).toBe(307)
   expect(bypass.headers()['cache-control']).toBe('private, no-store')

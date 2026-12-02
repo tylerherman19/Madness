@@ -3,31 +3,31 @@ import { timingSafeEqual } from 'node:crypto'
 import { supabase } from '@/lib/supabase'
 import { sessionSecretStatus } from '@/lib/sessionSecret'
 import { centralClock, operationIsStale } from '@/lib/operationPolicy'
+import { getSchedulerHealth } from '@/lib/schedulerHealth'
 export const dynamic = 'force-dynamic'
+
 export async function GET(req: NextRequest) {
  const secret = process.env.MONITOR_SECRET
  const provided = req.headers.get('authorization')?.replace(/^Bearer /, '') ?? ''
  if (!secret || Buffer.byteLength(secret) !== Buffer.byteLength(provided) || !timingSafeEqual(Buffer.from(secret), Buffer.from(provided))) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
  try {
-  const { data, error } = await supabase.from('operation_runs').select('key,status,last_success_at,updated_at').order('updated_at', { ascending: false }).limit(200)
-  if (error) throw error
   const now = new Date()
-  let worker = (data ?? []).find(row => row.key.startsWith('worker:') && row.last_success_at)
-  if(process.env.TOURNAMENT_RELIABILITY_ENABLED==='true') {
-   const {data:recent,error}=await supabase.from('operation_runs').select('key,status,last_success_at,updated_at').eq('key','recurring:results').maybeSingle()
-   if(error)throw error
-   worker=recent??undefined
-  }
-  const clock = centralClock(now)
-  const overdue = clock.hour === 3 && clock.minute >= 15 || clock.hour > 3
-  const { data: slate, error: slateError } = await supabase.from('slates').select('slate_date').eq('is_active', true).maybeSingle()
-  if (slateError) throw slateError
   const enabled = process.env.AUTOMATION_V2_ENABLED === 'true'
-  const problems = [
-   ...(enabled && operationIsStale(worker?.last_success_at ?? null, now, 10) ? ['worker-stale'] : []),
-   ...(enabled && overdue && slate && slate.slate_date < clock.date ? ['turnover-overdue'] : []),
-
-  ]
+  const scheduler = await getSchedulerHealth()
+  const problems = scheduler?.enabled ? [...scheduler.overdue] : []
+  if (scheduler?.enabled && (!enabled || process.env.TOURNAMENT_RELIABILITY_ENABLED !== 'true')) problems.push('worker-disabled')
+  if (enabled && !scheduler?.enabled) {
+   const workerQuery = supabase.from('operation_runs').select('last_success_at')
+   const tournament = process.env.TOURNAMENT_RELIABILITY_ENABLED === 'true'
+   const [worker, slate] = await Promise.all([
+    (tournament ? workerQuery.eq('key', 'recurring:results') : workerQuery.like('key', 'worker:%').not('last_success_at', 'is', null).order('last_success_at', { ascending: false }).limit(1)).maybeSingle(),
+    supabase.from('slates').select('slate_date').eq('is_active', true).maybeSingle(),
+   ])
+   if (worker.error || slate.error) throw worker.error ?? slate.error
+   if (operationIsStale(worker.data?.last_success_at ?? null, now, 10)) problems.push('worker-stale')
+   const clock = centralClock(now)
+   if ((clock.hour > 3 || clock.hour === 3 && clock.minute >= 15) && slate.data && slate.data.slate_date < clock.date) problems.push('turnover-overdue')
+  }
   const { count: failedJobs, error: jobError } = await supabase.from('operation_runs').select('key', {count:'exact',head:true}).eq('status','review')
   if (jobError) throw jobError
   if (enabled && failedJobs) problems.push('jobs-need-review')

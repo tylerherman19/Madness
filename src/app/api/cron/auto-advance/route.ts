@@ -9,10 +9,13 @@ import { advanceSlate } from '@/lib/advanceSlate'
 import { logAudit } from '@/lib/audit'
 import { getActiveDayStatus } from '@/lib/slateStatus'
 import { validReason } from '@/lib/slateGuard'
+import { legacyCronResponse } from '@/lib/schedulerHealth'
 export const maxDuration = 300
 export async function GET(req: NextRequest) {
  const unauthorized = requireCron(req)
  if (unauthorized) return unauthorized
+ const skipped = await legacyCronResponse()
+ if (skipped) return skipped
  const now = new Date()
  const db = await getDb()
  if (process.env.AUTOMATION_V2_ENABLED !== 'true' || !isAdvanceWindow(now)) return advanceSlate(db, now, 'system')

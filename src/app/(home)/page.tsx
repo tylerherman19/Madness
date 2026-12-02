@@ -7,6 +7,7 @@ import { getContestState } from '@/lib/contestState'
 import { getSession } from '@/lib/session'
 import { getPoolConfig } from '@/lib/pool'
 import { getEffectiveNow } from '@/lib/testMode'
+import { getContestRefreshProps } from '@/lib/contestUpdate'
 import { slateDeadline } from '@/lib/deadline'
 import { loadMyPicks, type MyPick } from '@/lib/myEntry'
 import { buildTimeline } from '@/lib/timeline'
@@ -37,12 +38,13 @@ export default async function Today() {
   // Your own picks are read as soon as the session is known, alongside the
   // pool's data rather than after it.
   const sessionRead = getSession()
-  const [data, closed, session, allMyPicks, contest] = await Promise.all([
+  const [data, closed, session, allMyPicks, contest, refreshProps] = await Promise.all([
     getContestCore(),
     haveSignupsClosedCached(),
     sessionRead,
     sessionRead.then((current) => (current ? loadMyPicks(current.player_id) : [])),
     getContestState(),
+    getContestRefreshProps('board'),
   ])
   // The standings are built from shared entries kept in memory, so they are
   // normally in hand with the page; only when they are still loading does the
@@ -129,7 +131,7 @@ export default async function Today() {
       hideAction={!session || !!(me && action)}
       signupsClosed={closed}
     >
-      <ContestRefresh />
+      <ContestRefresh {...refreshProps} deadline={lockIso} serverNow={now.toISOString()} refreshPersonalOnFocus={!!session} />
       <ScrollToHash />
       <div className={s.kicker}>{period ? `${dayDate(period.date)} · ` : ''}{eventLabel(mode, pool.season_year)}</div>
       <h1 className={s.title}>{period ? pickDayTitle(period.round, period.date, dayNumber) : 'No games scheduled'}</h1>

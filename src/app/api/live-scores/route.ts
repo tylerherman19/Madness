@@ -8,7 +8,7 @@ import type { Game } from '@/types'
 import { loadPicksForSlates } from '@/lib/seasonData'
 import { reportFailure } from '@/lib/alerts'
 import { getTeamBrandDirectory } from '@/lib/sharedData'
-import { cdnSeconds, feedCacheControl } from '@/lib/livePolling'
+import { cdnSeconds, feedCacheControl, LIVE_WINDOW_MS } from '@/lib/livePolling'
 import { revealCacheSeconds, sandboxRedirect } from '@/lib/feedRules'
 import { centralClock } from '@/lib/operationPolicy'
 
@@ -59,7 +59,8 @@ const EMPTY: LiveScoresResponse = {
 // those show as a schedule card until ESPN takes over.
 function gameFromSchedule(g: Game, now: Date, teams: Record<string, { logo: string | null }>): LiveGame {
   const kickoff = new Date(g.tip_time)
-  const started = !g.time_tbd && !isNaN(kickoff.getTime()) && now >= kickoff
+  const sinceTip = now.getTime() - kickoff.getTime()
+  const started = !g.time_tbd && sinceTip >= 0 && sinceTip <= LIVE_WINDOW_MS
   const state: 'pre' | 'in' | 'post' =
     g.result !== 'pending' ? 'post' : started ? 'in' : 'pre'
   const scoresKnown = g.home_score != null && g.away_score != null

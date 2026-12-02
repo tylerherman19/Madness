@@ -1,40 +1,18 @@
 'use client'
 
-import { useEffect, useState } from 'react'
+import { useState } from 'react'
 import type { ScheduleDay } from './page'
-import type { LiveScoresResponse } from '@/app/api/live-scores/route'
 import { brandFor, type TeamBrandDirectory } from '@/lib/teamBrand'
 import { tipTime } from '@/lib/poolTheme'
 import TeamLogo from '@/app/components/TeamLogo'
 import { american, point } from '@/lib/oddsFormat'
-import { RETRY_MS, nextPollMs } from '@/lib/livePolling'
+import { useLiveScores } from '@/app/components/useLiveScores'
 import s from '@/app/components/pp.module.css'
 
 export default function ScheduleBoard({ days, brands, tournament, sandbox = false }: { days: ScheduleDay[]; brands: TeamBrandDirectory; tournament: boolean; sandbox?: boolean }) {
   const [date, setDate] = useState(days.find((d) => d.games.length)?.date ?? days[0]?.date ?? '')
   const [query, setQuery] = useState('')
-  const [live, setLive] = useState<LiveScoresResponse | null>(null)
-
-  // Scores from the same feed and on the same timing as the ticker: often
-  // while games are on, rarely once the day is done. Test mode reads its own
-  // never-cached address.
-  useEffect(() => {
-    let dead = false
-    let timer: number | undefined
-    let body: LiveScoresResponse | null = null
-    const load = async () => {
-      try {
-        const res = await fetch(sandbox ? '/api/live-scores?sandbox=1' : '/api/live-scores')
-        if (res.ok) body = await res.json()
-        if (res.ok && !dead) setLive(body)
-      } catch { /* scheduled games stay available */ }
-      finally {
-        if (!dead) timer = window.setTimeout(load, body ? nextPollMs(body.games, body.hasLiveGames) : RETRY_MS)
-      }
-    }
-    load()
-    return () => { dead = true; window.clearTimeout(timer) }
-  }, [sandbox])
+  const { data: live } = useLiveScores(sandbox)
 
   const day = days.find((d) => d.date === date)
   const name = (team: string) => brandFor(team, brands).shortName

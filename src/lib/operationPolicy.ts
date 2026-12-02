@@ -26,3 +26,18 @@ export function turnoverCaughtUp(result: { caught_up?: unknown; advanced_to?: un
 export function orderRecoveryDates<T extends { slate_date: string; result_checked_at?: string | null }>(dates: T[], rotate: boolean): T[] {
  return dates.slice().sort((a,b) => (rotate ? (a.result_checked_at ? new Date(a.result_checked_at).getTime() : 0) - (b.result_checked_at ? new Date(b.result_checked_at).getTime() : 0) : 0) || a.slate_date.localeCompare(b.slate_date))
 }
+
+export function pendingResultProbeDue(
+  game: { tip_time: string; time_tbd?: boolean | null },
+  lastCheckedAt: string | null | undefined,
+  now: Date,
+): boolean {
+  const lastChecked = lastCheckedAt ? Date.parse(lastCheckedAt) : NaN
+  const current = now.getTime()
+  const hour = 60 * 60 * 1000
+  if (!Number.isFinite(lastChecked) || current - lastChecked >= hour) return true
+
+  // Match the SQL scheduler's active window, including tips late the previous day.
+  const tip = Date.parse(game.tip_time)
+  return !game.time_tbd && tip <= current && tip > current - 8 * hour
+}

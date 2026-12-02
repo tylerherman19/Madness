@@ -1,5 +1,23 @@
 # Rollout, activation and recovery
 
+## Vercel Hobby scheduler
+
+The database checks what is due every minute. It sends a single authenticated batch request to Vercel only when there is work. The application keeps per-job leases and retry times. Supabase performs routine retention directly. GitHub can call the worker once for manual recovery and checks availability independently every 30 minutes. The original rollout below documents the earlier scheduler.
+
+1. Confirm the production database is `March-1` (`ugyimdqnyanmxayhdvje`) and verify the last encrypted backup restored. Rehearse an idle period, an active slate, the shared Elite Eight deadline, an incomplete feed and a missed worker run with isolated fixtures.
+2. Keep the old fan-out stopped during recovery from a Vercel quota pause. Run `hobby-scheduler-pause.sql` in the production Supabase SQL editor and confirm the listed jobs are inactive. Apply only migrations 043–046, in order, in one maintenance window. They do not activate dispatch. Confirm a backup succeeds after the last migration.
+3. Confirm Vercel serves the reviewed revision and production automation flags remain enabled. Use **Run Madness worker manually** with `batch` to check eligibility and dispatch. If GitHub still marks the replaced workflow as manually disabled, verify `main` contains the dispatch-only definition before enabling it, or call the authenticated batch endpoint using existing authorization. A no-work response is valid between slates.
+4. Run `hobby-scheduler-cutover.sql` as the existing cron owner. Verify the three old jobs are inactive, the two new jobs are active, and `/api/operations/health` reports no overdue work. Check actual recurring job completion and the absence of dispatches during an idle window. The Vercel backstops now skip the work handled by the active database scheduler. After verification, unregister overlapping Vercel cron entries and preserve the separate operator daily summary.
+5. For rollback, run `hobby-scheduler-pause.sql`. Keep the durable operation and grading queues. Resume individual urgent jobs manually as needed while repairing the worker. Recheck deferred results and assignment before reopening fast cadence. Keep email delivery settings at their existing values during this cutover.
+
+### Usage checks
+
+Use the [March team Fluid Active CPU dashboard](https://vercel.com/march14/~/usage/vercel-functions-fluid-cpu-duration?view=Projects) with **All Projects** and **Last 30 Days**. Record a baseline at restart, check the first active slate, and track the trend through representative tournament traffic. Target less than 180 of the 240 available CPU minutes. Trigger **Check Madness Hobby CPU budget** with the dashboard minutes and an optional 30-day projection. It alerts at 120 minutes or a projected 240 minutes, and slows optional work at 180 minutes. A subsequent check below 120 minutes with a projection below 180 clears conservation. This workflow takes measured usage as input because provider billing totals in dollars do not establish Hobby CPU minutes.
+
+For each new recurring job or browser poll, document its owner, due condition, maximum frequency, retry cap, success signal, off switch and expected 30-day load. Model a busy period and an outage as well as a normal idle day.
+
+## Original scheduler rollout
+
 Initial implementation did not change production. The subsequent merge authorization permits the reviewed application merge; database and email activation remain separate. Keep `EMAILS_ENABLED=false`, `OUTBOX_DELIVERY_ENABLED=false`, `PASSWORD_RESET_EMAILS_ENABLED=false` and database mode `record-only` throughout implementation and initial staging. Never put real player credentials or real recipient lists in load fixtures.
 
 ## Rollout order

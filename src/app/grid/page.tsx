@@ -1,5 +1,6 @@
 import {allRows} from '@/lib/db'
 import ContestRefresh from '@/app/components/ContestRefresh'
+import { getContestRefreshProps } from '@/lib/contestUpdate'
 import { publicPlayerLabels } from '@/lib/playerLabels'
 import { pageMetadata } from '@/lib/site'
 import { getDb, getEffectiveNow } from '@/lib/testMode'
@@ -24,6 +25,7 @@ export const revalidate = 60
 export const metadata = pageMetadata('Pick Grid', 'Explore the Pick and Pray survivor pick grid and revealed picks by game day.', '/grid', true)
 
 export default async function GridPage() {
+  const refreshRead = getContestRefreshProps('board')
   // Guard the fetch so a DB outage (or a build without env) degrades to the
   // empty state instead of failing the render / prerender.
   let slates: { id: string; slate_number: number; slate_date: string; season_year: number; locks_at: string | null; is_active?: boolean }[] = []
@@ -88,7 +90,11 @@ export default async function GridPage() {
     gamesByWeek[g.slate_id].push(g as Game)
   }
 
-  const now = await getEffectiveNow()
+  const [now, refreshProps] = await Promise.all([getEffectiveNow(), refreshRead])
+  const nextLock = slates.reduce<Date | null>((next, slate) => {
+    const lock = slateDeadline(slate, gamesByWeek[slate.id] ?? [])
+    return lock && lock > now && (!next || lock < next) ? lock : next
+  }, null)
 
   // Build pick map: playerId -> slateId -> teams. Round quotas can put two
   // selections on the same calendar slate.
@@ -189,7 +195,7 @@ export default async function GridPage() {
 
   return (
     <PoolShell mode={mode} seasonYear={pool.season_year}>
-      <ContestRefresh />
+      <ContestRefresh {...refreshProps} deadline={nextLock?.toISOString()} serverNow={now.toISOString()} />
       <div className={s.pickHeader}>
         <div>
           <div className={s.kicker}>{eventLabel(mode, pool.season_year)}</div>

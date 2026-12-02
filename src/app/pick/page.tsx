@@ -2,6 +2,7 @@ import { pageMetadata } from '@/lib/site'
 import { redirect } from 'next/navigation'
 import { getSession } from '@/lib/session'
 import { getDb, getEffectiveNow } from '@/lib/testMode'
+import { getContestRefreshProps } from '@/lib/contestUpdate'
 import { getPoolConfig } from '@/lib/pool'
 import { loadPickWindow } from '@/lib/pickWindow'
 import type { PoolConfig } from '@/lib/competition'
@@ -16,6 +17,7 @@ import type { Game } from '@/types'
 import EliteEightForm from './EliteEightForm'
 import PickForm, { type GameRow, type SavedPick } from './PickForm'
 import PoolShell from '../components/PoolShell'
+import ContestRefresh from '../components/ContestRefresh'
 import { elite2027Window } from '@/lib/march2027'
 import { slateDeadline } from '@/lib/deadline'
 import Link from 'next/link'
@@ -195,7 +197,7 @@ export const metadata = pageMetadata('Make Your Pick', 'Sign in to choose your t
 
 export default async function PickPage() {
   // The pool settings don't depend on who is signed in, so read them together.
-  const [session, pool] = await Promise.all([getSession(), getPoolConfig()])
+  const [session, pool, refreshProps] = await Promise.all([getSession(), getPoolConfig(), getContestRefreshProps('pick')])
   if (!session) redirect('/login')
   const mode: CompetitionMode = pool.competition_mode
 
@@ -203,7 +205,11 @@ export default async function PickPage() {
   if (data.kind === 'no-session') redirect('/login')
 
   const shell = (children: React.ReactNode) => (
-    <PoolShell mode={mode} seasonYear={pool.season_year} account={session.full_name} hideAction>{children}</PoolShell>
+    <PoolShell mode={mode} seasonYear={pool.season_year} account={session.full_name} hideAction>
+      <ContestRefresh {...refreshProps} deadline={data.kind === 'ok' ? data.gameRows[0]?.deadline : null}
+        serverNow={data.kind === 'ok' ? data.serverNow : undefined} />
+      {children}
+    </PoolShell>
   )
 
   if (data.kind === 'failed') {
@@ -226,12 +232,12 @@ export default async function PickPage() {
 
   if (data.eliteEight) {
     return shell(<EliteEightForm key={data.slateId} gameRows={data.gameRows} savedPicks={data.savedPicks}
-      locked={data.locked} resultPending={data.resultPending} teamBrands={data.teamBrands} />)
+      locked={data.locked} resultPending={data.resultPending} teamBrands={data.teamBrands} serverNow={data.serverNow} />)
   }
 
   return shell(
     <PickForm
-      key={`${data.slateId}:${data.locked}:${data.savedPicks.map(p => `${p.id}/${p.team}/${p.autoAssigned}`).join(",")}`}
+      key={`${data.slateId}:${data.savedPicks.map(p => `${p.id}/${p.team}/${p.autoAssigned}`).join(",")}`}
       slateId={data.slateId}
       gameRows={data.gameRows}
       usedTeams={data.usedTeams}
