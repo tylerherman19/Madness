@@ -1,3 +1,4 @@
+import { tournamentReliabilityEnabled, automationEnabled } from './automationConfig'
 import { NextResponse } from 'next/server'
 import { revalidateContest } from '@/lib/revalidateContest'
 import { syncSlateFromEspn } from '@/lib/espnSync'
@@ -83,7 +84,7 @@ export async function advanceSlate(supabase: import('@supabase/supabase-js').Sup
       if (recap.error) throw recap.error
       if (result) { revalidateContest(); return NextResponse.json({ ok: true, completed: true }) }
     }
-    if(complete && !march && process.env.TOURNAMENT_RELIABILITY_ENABLED==='true') {
+    if(complete && !march && tournamentReliabilityEnabled()) {
       const {data:completed,error}=await supabase.rpc('complete_tournament',{p_slate:slate.id})
       if(error)throw error
       if(completed){revalidateContest();return NextResponse.json({ok:true,caught_up:true,completed:true})}
@@ -125,7 +126,7 @@ export async function advanceSlate(supabase: import('@supabase/supabase-js').Sup
       }
     }
     if (result.reviewGames?.length) return NextResponse.json({ ok: true, waiting: true, message: 'The next pick day needs schedule review' })
-    if (actor === 'system' && !nobodyAlive && process.env.TOURNAMENT_RELIABILITY_ENABLED === 'true') {
+    if (actor === 'system' && !nobodyAlive && tournamentReliabilityEnabled()) {
       const {data: next, error} = await supabase.from('slates').select('locks_at').eq('id', result.slateId).single()
       if (error) throw error
       if (!next.locks_at || new Date(next.locks_at) <= now) {
@@ -138,8 +139,8 @@ export async function advanceSlate(supabase: import('@supabase/supabase-js').Sup
       }
     }
 
-    const { error: activateErr } = process.env.AUTOMATION_V2_ENABLED === 'true'
-      ? (process.env.TOURNAMENT_RELIABILITY_ENABLED === 'true'
+    const { error: activateErr } = automationEnabled()
+      ? (tournamentReliabilityEnabled()
         ? await supabase.rpc('activate_ready_slate', { p_expected: slate.id, p_next: result.slateId, p_held: [...held], p_require_open: actor === 'system' && !nobodyAlive })
         : await supabase.rpc('activate_slate_checked', { p_expected: slate.id, p_next: result.slateId }))
       : await supabase.rpc('activate_slate', { p_slate_id: result.slateId })

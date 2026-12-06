@@ -12,7 +12,7 @@ import { sessionSecretKey } from './sessionSecret'
 const SESSION_COOKIE = 'survivor_session'
 const ADMIN_COOKIE = 'survivor_admin'
 
-// Validated lazily per request (length and placeholder checks in production).
+// Session access uses the same validation as production startup.
 const getSecret = (): Uint8Array => sessionSecretKey()
 
 function environmentAudience(): string {

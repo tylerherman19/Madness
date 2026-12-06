@@ -144,7 +144,7 @@ test('admin deletions need a reason and are audited', async ({ page, request }) 
   await page.context().addCookies([await adminCookie()])
   const player = (await rows(request, '/players?email=eq.other@example.test'))[0]
   expect((await page.request.delete(`/api/players/${player.id}`)).status()).toBe(400)
-  expect((await page.request.delete(`/api/players/${player.id}?reason=Duplicate%20entry`)).ok()).toBeTruthy()
+  expect((await page.request.delete(`/api/players/${player.id}`, { data: { reason: 'Duplicate entry' } })).ok()).toBeTruthy()
   const audit = await rows(request, '/audit_log?event_type=eq.player-deleted')
   expect(audit[0].details).toMatchObject({ reason: 'Duplicate entry' })
   const game = (await rows(request, '/games'))[0]

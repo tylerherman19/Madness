@@ -1,3 +1,4 @@
+import * as automationConfig from './automationConfig.ts'
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
@@ -15,6 +16,7 @@ function fixture(slates: SlateFixture[], games: GameFixture[] = [], pickedIds: s
   const graded: { id: string; games: GameFixture[] }[] = []
   const checked: string[] = []
   const dependencies: Record<string, unknown> = {
+    './automationConfig': automationConfig,
     '@/lib/pool': { getPoolConfig: async () => ({ starts_on: null }) },
     '@/lib/revalidateContest': { revalidateContest() {} },
     'next/server': { NextResponse: { json: Response.json } },

@@ -99,7 +99,7 @@ export default function TestingPanel({
     () => null
   )
   const inviteUrl =
-    inviteToken && origin ? `${origin}/api/test-mode/join?token=${encodeURIComponent(inviteToken)}` : null
+    inviteToken && origin ? `${origin}/test-mode/join#token=${encodeURIComponent(inviteToken)}` : null
 
   return (
     <div className="space-y-6">
@@ -482,7 +482,7 @@ export default function TestingPanel({
             <div className="rounded-xl border border-line bg-surface p-5 space-y-2">
               <p className="text-muted text-xs font-medium uppercase tracking-wide">Invite a Tester</p>
               <p className="text-muted text-sm">
-                Opening this link puts that device into the sandbox (no admin access). Valid for 7 days.
+                The recipient can enter the sandbox without admin access. The link expires in 24 hours.
               </p>
               <div className="flex flex-wrap items-center gap-2">
                 <code className="flex-1 min-w-0 truncate rounded bg-sunken px-3 py-2 text-xs text-warning">{inviteUrl}</code>

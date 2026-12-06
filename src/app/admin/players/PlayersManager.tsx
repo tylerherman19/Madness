@@ -33,6 +33,11 @@ export default function PlayersManager({ players, activeWeekId, activeWeekNumber
   const [message, setMessage] = useState('')
   const [csvText, setCsvText] = useState('')
   const [importing, setImporting] = useState(false)
+  const [importResult, setImportResult] = useState<{
+    setupLinks: { fullName: string; email: string; resetUrl: string }[]
+    errors: string[]
+    expiresAt: string
+  } | null>(null)
   const [showImport, setShowImport] = useState(false)
   const [pickModal, setPickModal] = useState<{ player: Player; team: string } | null>(null)
   const [pickReason,setPickReason]=useState('')
@@ -129,38 +134,51 @@ export default function PlayersManager({ players, activeWeekId, activeWeekNumber
     }
   }
 
+  function requestPlayerDeletion(id: string, reason: string) {
+    return fetch(`/api/players/${id}`, {
+      method: 'DELETE',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ reason }),
+    })
+  }
+
   async function bulkDelete() {
     if (!someSelected) return
     const ids = [...selected]
-    // SEC-08 / USE-10: a permanent deletion needs a recorded reason.
-    const reason = prompt(`Permanently delete ${ids.length} player${ids.length !== 1 ? 's' : ''}? This cannot be undone and removes all their picks.\n\nType the reason (kept in the audit log):`)?.trim()
+    const reason = prompt(`Delete ${ids.length} selected entries without recorded picks? Enter a reason for the audit log.`)?.trim()
     if (!reason) return
     setBulkWorking(true)
     setMessage('')
-    const results = await Promise.all(
-      ids.map((id) => fetch(`/api/players/${id}?reason=${encodeURIComponent(reason)}`, { method: 'DELETE' }))
-    )
-    const failed = results.filter((r) => !r.ok).length
-    setMessage(
-      failed
-        ? `Deleted ${ids.length - failed} player${ids.length - failed !== 1 ? 's' : ''}, ${failed} failed`
-        : `Deleted ${ids.length} player${ids.length !== 1 ? 's' : ''}`
-    )
-    setSelected(new Set())
-    setBulkWorking(false)
-    router.refresh()
+    try {
+      const results = await Promise.allSettled(ids.map(id => requestPlayerDeletion(id, reason)))
+      const deleted = results.filter(result => result.status === 'fulfilled' && result.value.ok).length
+      const protectedEntries = results.filter(result => result.status === 'fulfilled' && result.value.status === 409).length
+      const failed = results.length - deleted - protectedEntries
+      const summary = [`Deleted ${deleted}`]
+      if (protectedEntries) summary.push(`${protectedEntries} kept because they have recorded picks`)
+      if (failed) summary.push(`${failed} could not be deleted`)
+      setMessage(summary.join('. '))
+      setSelected(new Set())
+      router.refresh()
+    } finally {
+      setBulkWorking(false)
+    }
   }
 
   async function deletePlayer(player: Player) {
-    const reason = prompt(`Permanently delete ${player.full_name}? This cannot be undone and removes all their picks.\n\nType the reason (kept in the audit log):`)?.trim()
+    const reason = prompt(`Delete ${player.full_name}? Entries with recorded picks are kept. Enter a reason for the audit log.`)?.trim()
     if (!reason) return
-    const res = await fetch(`/api/players/${player.id}?reason=${encodeURIComponent(reason)}`, { method: 'DELETE' })
-    if (res.ok) {
-      setMessage(`${player.full_name} deleted`)
-      setSelected((prev) => { const next = new Set(prev); next.delete(player.id); return next })
-      router.refresh()
-    } else {
-      setMessage((await res.json().catch(() => null))?.error || 'Failed to delete player')
+    try {
+      const res = await requestPlayerDeletion(player.id, reason)
+      if (res.ok) {
+        setMessage(`${player.full_name} deleted`)
+        setSelected((prev) => { const next = new Set(prev); next.delete(player.id); return next })
+        router.refresh()
+      } else {
+        setMessage((await res.json().catch(() => null))?.error || 'Failed to delete player')
+      }
+    } catch {
+      setMessage('Could not reach the server. Refresh the player list and check the entry.')
     }
   }
 
@@ -255,15 +273,17 @@ export default function PlayersManager({ players, activeWeekId, activeWeekNumber
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ csv: csvText }),
       })
-      const data = await res.json()
-      if (res.ok) {
-        setMessage(`Imported ${data.count} players with their CSV passwords.`)
-        setCsvText('')
-        setShowImport(false)
+      const data = await res.json().catch(() => null)
+      if (res.ok && data) {
+        setMessage(`Imported ${data.count}. Skipped ${data.skipped} existing entries.`)
+        setImportResult({ setupLinks: data.setupLinks, errors: data.errors, expiresAt: data.expiresAt })
+        if (!data.errors.length) setCsvText('')
         router.refresh()
       } else {
-        setMessage(`Error: ${data.error}`)
+        setMessage(data?.error || 'Could not import players.')
       }
+    } catch {
+      setMessage('Could not reach the import service. Refresh the player list before retrying.')
     } finally {
       setImporting(false)
     }
@@ -322,13 +342,14 @@ export default function PlayersManager({ players, activeWeekId, activeWeekNumber
         {showImport && (
           <div className="card mt-4 p-4 space-y-3">
             <p className="text-sm" style={{ color: 'var(--muted)' }}>
-              Paste CSV with headers:{' '}
-              <code style={{ color: 'var(--ink)' }}>Full Name, Phone, Email, Venmo, Paid, Password</code>
+              Paste CSV with these headers:{' '}
+              <code style={{ color: 'var(--ink)' }}>Full Name, Phone, Email, Venmo, Paid</code>
+              {' '}Each new entry gets a one-time link to set its password.
             </p>
             <textarea
               value={csvText}
               onChange={(e) => setCsvText(e.target.value)}
-              placeholder="Full Name,Phone,Email,Venmo,Paid,Password&#10;John Smith,555-1234,john@example.com,@johnsmith,yes,full-court-press"
+              placeholder="Full Name,Phone,Email,Venmo,Paid&#10;John Smith,555-1234,john@example.com,@johnsmith,yes"
               rows={8}
               className="field w-full px-3 py-2 text-sm font-mono"
               style={{ color: 'var(--ink)' }}
@@ -353,6 +374,35 @@ export default function PlayersManager({ players, activeWeekId, activeWeekNumber
           </div>
         )}
       </div>
+
+      {importResult && (importResult.setupLinks.length > 0 || importResult.errors.length > 0) && (
+        <section className="card p-4 space-y-3" aria-label="CSV import results">
+          {importResult.setupLinks.length > 0 && (
+            <>
+              <p className="text-sm">Share each setup link privately. Links expire at {new Date(importResult.expiresAt).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })}.</p>
+              <ul className="space-y-2">
+                {importResult.setupLinks.map(link => (
+                  <li key={link.email} className="flex flex-wrap items-center gap-3 text-sm">
+                    <span>{link.fullName} ({link.email})</span>
+                    <button type="button" className="underline" onClick={async () => {
+                      try {
+                        await navigator.clipboard.writeText(link.resetUrl)
+                        setMessage(`Copied setup link for ${link.fullName}.`)
+                      } catch {
+                        setMessage('Could not copy the link. Use the player’s Reset link action to issue another.')
+                      }
+                    }}>Copy setup link</button>
+                  </li>
+                ))}
+              </ul>
+            </>
+          )}
+          {importResult.errors.length > 0 && (
+            <ul className="space-y-1 text-sm">{importResult.errors.map(error => <li key={error}>{error}</li>)}</ul>
+          )}
+          <button type="button" className="underline text-sm" onClick={() => setImportResult(null)}>Clear import results</button>
+        </section>
+      )}
 
       {message && (
         <p role="status" className="text-sm font-medium" style={{ color: message.toLowerCase().includes('fail') || message.toLowerCase().includes('error') ? 'var(--danger)' : 'var(--success)' }}>

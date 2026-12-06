@@ -3,7 +3,6 @@
 // migration 032, while the original "reset link" test covers the fallback.
 import { test, expect, type APIRequestContext } from '@playwright/test'
 import { SignJWT } from 'jose'
-import bcrypt from 'bcryptjs'
 import { createHash } from 'node:crypto'
 
 const FIXTURE_DB = `http://127.0.0.1:${process.env.E2E_DB_PORT ?? '54329'}`
@@ -11,7 +10,6 @@ const APP = `http://127.0.0.1:${process.env.E2E_APP_PORT ?? '3017'}`
 const SECRET = new TextEncoder().encode('fixture-only-signing-secret-at-least-32-characters')
 const PLAYER = '00000000-0000-4000-8000-000000000002'
 const OTHER = '00000000-0000-4000-8000-000000000003'
-const SLATE = '00000000-0000-4000-8000-000000000001'
 const EMAIL = 'player+test@example.test'
 const PASSWORD = 'FixturePass123!'
 

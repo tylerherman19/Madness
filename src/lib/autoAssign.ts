@@ -1,5 +1,6 @@
-import { revalidateContest } from './revalidateContest'
 import 'server-only'
+import { tournamentReliabilityEnabled, automationEnabled } from './automationConfig'
+import { revalidateContest } from './revalidateContest'
 import type { SupabaseClient } from '@supabase/supabase-js'
 import type { Game, Slate } from '@/types'
 import { randomUUID } from 'node:crypto'
@@ -89,7 +90,7 @@ export async function runAutoAssignNow(db: SupabaseClient, now: Date): Promise<A
   if (error) throw error
   if (!slate) return { ok: true, message: 'No active slate', done: false }
 
-  const durable = process.env.AUTOMATION_V2_ENABLED === 'true'
+  const durable = automationEnabled()
   if (durable) {
     const result = await withOperation(db, `assignment:${slate.id}`, async () => {
       const { data: token, error } = await db.rpc('begin_assignment', { p_slate_id: slate.id })
@@ -448,7 +449,7 @@ async function savedRankings(
 // the failure trail otherwise. Repeats update the same open incident.
 async function recordRankingsMissing(db: SupabaseClient, slate: Slate, waiting: number): Promise<void> {
   const message = `Tournament auto-assign is waiting on ${waiting} entr${waiting === 1 ? 'y' : 'ies'} for Slate ${slate.slate_number}: no AP ranking snapshot is available to separate teams on the same seed line. It retries automatically once rankings load; or enter those picks by hand.`
-  if (process.env.TOURNAMENT_RELIABILITY_ENABLED === 'true') {
+  if (tournamentReliabilityEnabled()) {
     const { error } = await db.rpc('record_incident', { p_key: `assignment-rankings:${slate.id}`, p_impact: message,
       p_correlation: randomUUID(), p_detail: JSON.stringify({ slate_id: slate.id, slate_number: slate.slate_number, waiting }) })
     if (error) throw error
@@ -463,7 +464,7 @@ async function recordRankingsMissing(db: SupabaseClient, slate: Slate, waiting: 
 // told each time it decides an assignment.
 async function recordNameOrderTie(db: SupabaseClient, slate: Slate, count: number): Promise<void> {
   const message = `Tournament auto-assign on Slate ${slate.slate_number} chose between same-seed teams the AP snapshot does not rank, by team name, for ${count} entr${count === 1 ? 'y' : 'ies'}. Review if the pool needs a different tiebreak.`
-  if (process.env.TOURNAMENT_RELIABILITY_ENABLED === 'true') {
+  if (tournamentReliabilityEnabled()) {
     const { error } = await db.rpc('record_incident', { p_key: `assignment-name-order:${slate.id}`, p_impact: message,
       p_correlation: randomUUID(), p_detail: JSON.stringify({ slate_id: slate.id, slate_number: slate.slate_number, count }) })
     if (error) throw error

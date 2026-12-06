@@ -1,3 +1,4 @@
+import * as automationConfig from './automationConfig.ts'
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
@@ -291,6 +292,7 @@ function pickWindowHarness(events: Record<string, unknown[]>, { failedNext = fal
     rpc() { writes.push('rpc'); return Promise.resolve({}) },
   }
   const pickWindow = load('./pickWindow.ts', {
+    './automationConfig': automationConfig,
     'server-only': {},
     './competition': competition, './march2027': march2027,
     './deadline': deadline,

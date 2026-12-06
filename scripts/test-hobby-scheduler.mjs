@@ -134,6 +134,43 @@ try {
   await db.exec(`update public.operation_runs set last_success_at=now()-interval '11 minutes' where key='recurring:results';`)
   assert.deepEqual(await scalar(`select public.madness_scheduler_health()->'overdue'`), ['worker-overdue:results'])
   assert.equal(await scalar(`select has_function_privilege('anon','public.madness_scheduler_health()','execute')`), false)
+  await db.exec(`update public.slates set is_active=true where id='${slate}'`)
+  const asOf = '2026-11-24T09:20:00Z'
+  assert.equal(await scalar('select public.madness_turnover_health($1)', [asOf]), null, 'a regular season dark day is healthy')
+  const nextSlate = 'a9000000-0000-4000-8000-000000000002'
+  await db.exec(`insert into public.slates(id,slate_date,slate_number,season_year,locks_at)
+    values('${nextSlate}','2026-11-24',902,2026,'2026-11-24 20:00Z');
+    insert into public.games(slate_id,espn_event_id,home_team,away_team,tip_time)
+    values('${nextSlate}','hobby-next-fixture','OTHER','NEXT','2026-11-24 20:00Z');
+    insert into public.operation_runs(key,status,last_success_at,progress)
+    values('recurring:advance','pending','2026-11-24 09:19Z','{"ok":true,"waiting":true}'::jsonb);`)
+  assert.deepEqual(await scalar('select public.madness_turnover_health($1)', [asOf]),
+    { problem: 'turnover-blocked', activeDate: '2026-11-23', expectedDate: '2026-11-24' })
+  assert.equal(await scalar('select public.madness_turnover_health($1)', ['2026-11-24T09:14:59Z']), null)
+  await db.exec(`update public.slates set is_active=false where id='${slate}';
+    update public.slates set is_active=true where id='${nextSlate}';`)
+  assert.equal(await scalar('select public.madness_turnover_health($1)', [asOf]), null, 'opening the expected day clears the alert')
+  const launch = await scalar('select public.madness_launch_health($1)', [asOf])
+  assert.equal(launch.entryMaintenanceReady, true)
+  assert.equal(launch.gradingBackupReady, true)
+  assert.equal(await scalar(`select has_function_privilege('anon','public.madness_launch_health(timestamptz)','execute')`), false)
+
+  for (const schema of ['public', 'sandbox']) {
+    const setup = `select ${schema}.import_player_for_setup('CSV Player', 'csv@example.test', '', '', false,
+      'fixture-unused-password-hash', repeat('f', 64), clock_timestamp() + interval '1 hour', 'operator')`
+    assert.equal(await scalar(setup), 'created')
+    assert.equal(await scalar(setup), 'duplicate')
+    const player = await scalar(`select id from ${schema}.players where email='csv@example.test'`)
+    assert.equal(await scalar(`select ${schema}.consume_password_reset_link(repeat('f', 64), 'fixture-finished-password-hash')->>'status'`), 'ok')
+    if (schema === 'public') {
+      await db.query(`insert into public.picks(player_id,slate_id,team,submitted_by_admin) values($1,$2,'OTHER',true)`, [player, nextSlate])
+      assert.equal(await scalar('select public.remove_unpicked_player($1,$2,$3)', [player, 'Test guard', 'operator']), 'has_picks')
+      assert.equal(await scalar('select count(*)::int from public.picks where player_id=$1', [player]), 1)
+    } else {
+      assert.equal(await scalar('select sandbox.remove_unpicked_player($1,$2,$3)', [player, 'Test guard', 'operator']), 'deleted')
+      assert.equal(await scalar("select count(*)::int from sandbox.audit_log where event_type='player-deleted' and player_id=$1", [player]), 1)
+    }
+  }
   console.log('PASS Hobby scheduler SQL: idle gating, reminders, locks, Elite Eight, post-final corrections, grading races, leases and outage recovery')
 } finally {
   await db.close()

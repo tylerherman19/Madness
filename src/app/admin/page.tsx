@@ -11,7 +11,6 @@ import { loadAll } from '@/lib/seasonData'
 import Link from 'next/link'
 import AdvanceWeekButton from './AdvanceWeekButton'
 import SetActiveWeek from './SetActiveWeek'
-import ResetPoolButton from './ResetPoolButton'
 import StaleDayBanner from './StaleDayBanner'
 import { staleDay } from '@/lib/staleDay'
 
@@ -356,7 +355,6 @@ export default async function AdminDashboard() {
 
       {allWeeks && allWeeks.length > 0 && <SetActiveWeek slates={allWeeks} />}
 
-      <ResetPoolButton />
     </div>
   )
 }

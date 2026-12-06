@@ -1,5 +1,5 @@
 -- Run only on Madness production project ugyimdqnyanmxayhdvje after verifying
--- migrations 043–046 and the matching Vercel revision with the batch worker live.
+-- migrations 043–049 and the matching Vercel revision with the batch worker live.
 -- Reuses the existing Vault entries and does not change delivery mode or recipients.
 begin;
 set local lock_timeout = '5s';
@@ -16,9 +16,13 @@ begin
     or to_regprocedure('public.madness_scheduler_health()') is null
     or to_regprocedure('public.set_madness_cpu_conserve(boolean)') is null
     or to_regprocedure('public.contest_update_signal(timestamptz)') is null
+    or to_regprocedure('public.madness_launch_health(timestamptz)') is null
+    or to_regprocedure('public.pick_game_side(public.picks,public.games)') is null
+    or to_regprocedure('public.remove_unpicked_player(uuid,text,text)') is null
+    or to_regprocedure('public.import_player_for_setup(text,text,text,text,boolean,text,text,timestamptz,text)') is null
     or position('madness_pending_grading' in pg_get_functiondef('public.contest_backup()'::regprocedure)) = 0
     or (select count(*) from pg_extension where extname in ('pg_cron','pg_net','supabase_vault')) <> 3 then
-    raise exception 'Migrations 043–046 and the scheduler extensions must already be installed';
+    raise exception 'Migrations 043–049 and the scheduler extensions must already be installed';
   end if;
   if exists (select 1 from cron.job where jobname = any(legacy_jobs || new_jobs) and username <> current_user) then
     raise exception 'Run the cutover as the existing cron owner';

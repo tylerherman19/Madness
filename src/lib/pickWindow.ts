@@ -1,4 +1,5 @@
 import 'server-only'
+import { tournamentReliabilityEnabled } from './automationConfig'
 import type { SupabaseClient } from '@supabase/supabase-js'
 import type { Game, Pick as StoredPick, Slate } from '@/types'
 import { isMarch2027, isElite2027Date, MARCH_2027_DAYS, ELITE_2027_SATURDAY } from './march2027'
@@ -125,7 +126,7 @@ export async function loadPickWindow(
   if (!activeSlate || pool.status === 'completed') return { activeSlate: null, pickSlate: null, seasonSlates: [], games: [], picks: [] }
 
   const readPicks=db.from('picks')
-  const playerPickQuery=process.env.TOURNAMENT_RELIABILITY_ENABLED==='true'
+  const playerPickQuery=tournamentReliabilityEnabled()
     ? readPicks.select('id, team, slate_id, auto_assigned, loss_excused, updated_at, version').eq('player_id',playerId)
     : readPicks.select('id, team, slate_id, auto_assigned, loss_excused, updated_at').eq('player_id',playerId)
   const [slatesRes, picksRes] = await Promise.all([

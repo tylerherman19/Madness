@@ -1,4 +1,5 @@
 import 'server-only'
+import { tournamentReliabilityEnabled, automationEnabled } from './automationConfig'
 import { randomUUID } from 'node:crypto'
 import type { SupabaseClient } from '@supabase/supabase-js'
 import {
@@ -100,7 +101,7 @@ export async function syncSlateFromEspn(
   let storedSlates: { id: string; slate_date: string }[]
   const held = new Map<string, string>()
   const oriented = new Map<string, typeof events[number]>()
-  const reliable = process.env.TOURNAMENT_RELIABILITY_ENABLED === 'true'
+  const reliable = tournamentReliabilityEnabled()
   try {
     storedGames = await selectAllIn<StoredGame>(events.map(event => event.id), (batch, from, to) =>
       supabase.from('games').select(`id,espn_event_id,slate_id,home_team,away_team,result${reliable ? ',home_team_id,away_team_id,result_source' : ''}${skipUnchanged ? ',home_seed,away_seed,tip_time,time_tbd,round_label,region,venue,tv,status_state,period,display_clock,home_score,away_score' : ''}`)
@@ -185,7 +186,7 @@ export async function syncSlateFromEspn(
         if (abbr && !teamRows.has(abbr)) {
           teamRows.set(abbr, {
             abbr,
-            ...(process.env.TOURNAMENT_RELIABILITY_ENABLED==='true'?{espn_id:c.team.id??null}:{}),
+            ...(tournamentReliabilityEnabled()?{espn_id:c.team.id??null}:{}),
             display_name: c.team.displayName ?? abbr,
             short_name: c.team.shortDisplayName ?? null,
             logo: c.team.logo ?? null,
@@ -222,7 +223,7 @@ export async function syncSlateFromEspn(
         slate_id: slateId,
         espn_event_id: event.id,
         home_team: homeAbbr,
-        ...(process.env.TOURNAMENT_RELIABILITY_ENABLED==='true'?{home_team_id:teams.home.team.id??null,away_team_id:teams.away.team.id??null}:{}),
+        ...(tournamentReliabilityEnabled()?{home_team_id:teams.home.team.id??null,away_team_id:teams.away.team.id??null}:{}),
         away_team: awayAbbr,
         home_seed: seedOf(teams.home),
         away_seed: seedOf(teams.away),
@@ -321,7 +322,7 @@ export async function syncSlateFromEspn(
     if (Object.keys(ranks).length > 0) {
       const { error: rankError } = await supabase.from('slates').update({ assignment_rankings: ranks }).eq('id', slateId)
         .or(`locks_at.is.null,locks_at.gt.${new Date().toISOString()}`)
-      if (rankError && process.env.AUTOMATION_V2_ENABLED === 'true') throw rankError
+      if (rankError && automationEnabled()) throw rankError
     }
   }
 

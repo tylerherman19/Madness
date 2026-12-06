@@ -24,8 +24,9 @@ jobs:
           MONITOR_SECRET: ${{ secrets.MONITOR_SECRET }}
         run: |
           if [ -z "$MONITOR_SECRET" ]; then
-            echo '::warning::Job-freshness monitor is not configured. Set MONITOR_SECRET in GitHub and Vercel.'
-            curl --fail --silent --show-error --retry 1 --retry-delay 10 --max-time 15 "$BASE_URL/api/health"
+            curl --fail-with-body --silent --show-error --retry 1 --retry-delay 10 --max-time 15 "$BASE_URL/api/health"
+            echo '::error::Contest health is not monitored. Set matching MONITOR_SECRET values in GitHub and Vercel.'
+            exit 1
           else
             curl --fail-with-body --silent --show-error --retry 1 --retry-delay 10 --max-time 20 -H "Authorization: Bearer $MONITOR_SECRET" "$BASE_URL/api/operations/health"
           fi

@@ -120,33 +120,29 @@ export async function DELETE(
   if (!isUuid(id)) {
     return NextResponse.json({ error: 'Invalid id' }, { status: 400 })
   }
-  // SEC-08: a permanent deletion must say why; the reason is kept in the audit row.
-  const reason = new URL(req.url).searchParams.get('reason')?.trim() ?? ''
+  const body = await readJsonObject(req)
+  const reason = typeof body?.reason === 'string' ? body.reason.trim() : ''
   if (reason.length < 3 || reason.length > 500) {
     return NextResponse.json({ error: 'Give a reason (3–500 characters) for deleting this entry.' }, { status: 400 })
   }
-  const supabase = await getDb()
 
-  // Snapshot the name before the row disappears — the audit trail is the
-  // only place a deleted player remains visible.
-  const { data: player } = await supabase
-    .from('players')
-    .select('full_name, email, status')
-    .eq('id', id)
-    .single()
-
-  const { error } = await supabase.from('players').delete().eq('id', id)
-  if (error) return serverError('api/players/[id]', error, adminDbMessage(error, 'Could not update the entry'))
-
-  await logAudit(supabase, {
-    event_type: 'player-deleted',
-    actor: 'admin',
-    player_id: id,
-    player_name: player?.full_name ?? null,
-    message: `Admin deleted player ${player?.full_name ?? id}: ${reason}`,
-    details: { reason, ...(player ? { email: player.email, status: player.status } : {}) },
-  })
-
-  revalidateContest()
-  return NextResponse.json({ ok: true })
+  try {
+    const db = await getDb()
+    const { data, error } = await db.rpc('remove_unpicked_player', {
+      p_player: id, p_reason: reason, p_actor: await adminSessionId(),
+    })
+    if (error?.code === 'PGRST202' || error?.code === '42883') {
+      return NextResponse.json({ error: 'Player deletion requires the admin entry safety migration.' }, { status: 503 })
+    }
+    if (error) throw error
+    if (data === 'has_picks') {
+      return NextResponse.json({ error: 'This entry has recorded picks. Use Eliminate to preserve its contest history.' }, { status: 409 })
+    }
+    if (data === 'not_found') return NextResponse.json({ error: 'Player not found' }, { status: 404 })
+    if (data !== 'deleted') throw new Error('Unexpected player deletion result')
+    revalidateContest()
+    return NextResponse.json({ ok: true })
+  } catch (error) {
+    return serverError('api/players/[id]/delete', error, 'Could not delete player.')
+  }
 }

@@ -1,3 +1,4 @@
+import { isProductionDeployment } from '@/lib/automationConfig'
 import { createHash } from 'node:crypto'
 import { NextRequest, NextResponse } from 'next/server'
 import { getDb } from '@/lib/testMode'
@@ -37,7 +38,7 @@ export async function POST(req: NextRequest) {
     // One locked statement in the database decides the outcome, so two
     // simultaneous uses of one link cannot both change the password.
     const { data, error } = await supabase.rpc('consume_password_reset_link', { p_hash: tokenHash, p_password_hash: passwordHash })
-    if (error && !isMissingFunction(error)) throw new Error(`Password reset failed (${error.code ?? 'database'})`)
+    if (error && (isProductionDeployment() || !isMissingFunction(error))) throw new Error(`Password reset failed (${error.code ?? 'database'})`)
     if (!error) {
       const status = typeof data?.status === 'string' ? data.status : 'invalid'
       if (status !== 'ok') return NextResponse.json({ error: MESSAGES[status] ?? MESSAGES.invalid }, { status: 400 })

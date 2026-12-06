@@ -41,7 +41,8 @@ export async function recordBackupChecks({ supabaseUrl, serviceKey, encryptionKe
   } catch { throw new BackupCheckError(`Isolated ${schema} restore verification failed; no success was recorded`) }
   if (!Number.isSafeInteger(result?.tables) || result.tables < 1 || !Number.isSafeInteger(result.rows) || result.rows < 0)
    throw new BackupCheckError('Isolated restore coverage could not be verified')
-  verified.push({ schema, snapshot_created_at: new Date(snapshot.created_at).toISOString(), tables: result.tables, rows: result.rows })
+  verified.push({ schema, snapshot_created_at: new Date(snapshot.created_at).toISOString(), tables: result.tables, rows: result.rows,
+   pending_grading_included: Array.isArray(snapshot.tables?.madness_pending_grading), })
  }
  const checkedAt = now().toISOString()
  if (verified.some(result => Date.parse(result.snapshot_created_at) > Date.parse(checkedAt) + 300000))
