@@ -1,3 +1,4 @@
+import { tournamentReliabilityEnabled } from '@/lib/automationConfig'
 import { NextRequest, NextResponse } from 'next/server'
 import { Resend } from 'resend'
 import { supabase } from '@/lib/supabase'
@@ -12,7 +13,7 @@ export async function POST(req: NextRequest) {
       id: req.headers.get('svix-id') ?? '', timestamp: req.headers.get('svix-timestamp') ?? '', signature: req.headers.get('svix-signature') ?? '',
     }, webhookSecret: secret })
   } catch { return NextResponse.json({ error: 'Invalid signature' }, { status: 401 }) }
-  if(process.env.TOURNAMENT_RELIABILITY_ENABLED!=='true'){
+  if(!tournamentReliabilityEnabled()){
     if(['email.bounced','email.complained'].includes(event.type)){
       const recipients=(event.data as {to?:string[]}).to
       if(!Array.isArray(recipients)||recipients.some(email=>typeof email!=='string'||email.length>254))return NextResponse.json({error:'Invalid recipients'},{status:400})

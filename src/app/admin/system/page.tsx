@@ -1,3 +1,4 @@
+import { tournamentReliabilityEnabled, automationEnabled } from '@/lib/automationConfig'
 import Link from 'next/link'
 import { redirect } from 'next/navigation'
 import { getAdminSession } from '@/lib/session'
@@ -39,8 +40,8 @@ export default async function SystemStatus() {
     getResultsAttention(db),
     getContestState(),
   ])
-  const perWorkload = process.env.TOURNAMENT_RELIABILITY_ENABLED === 'true'
-  const automationEnabled = process.env.AUTOMATION_V2_ENABLED === 'true'
+  const perWorkload = tournamentReliabilityEnabled()
+  const recurringEnabled = automationEnabled()
   const slate = slateResult.data
   const deadline = ((requirement.data as { deadline?: string | null } | null)?.deadline ?? slate?.locks_at ?? null) as string | null
   const count = (counts.data ?? {}) as { alive?: number; unpicked?: number }
@@ -48,7 +49,7 @@ export default async function SystemStatus() {
   const jobs = (jobsResult.data ?? []) as JobRun[]
   const incidentRows = (incidentsResult.data ?? []) as IncidentRow[]
   const health = evaluateHealth({
-    now, automationEnabled, perWorkload, jobs, incidents: incidentRows,
+    now, automationEnabled: recurringEnabled, perWorkload, jobs, incidents: incidentRows,
     slate: slate ? { slate_date: slate.slate_date as string, deadline, auto_assign_completed_at: (slate.auto_assign_completed_at ?? null) as string | null } : null,
     unpicked, attentionCount: attention.count,
     contest: contest ? { stopped: contest.stopped, alive: contest.alive } : null,
@@ -60,7 +61,7 @@ export default async function SystemStatus() {
   const rows = perWorkload
     ? ROW_ORDER.map((id) => {
         const workload = WORKLOADS.find((w) => w.id === id)!
-        const line = evaluateJob(id, workload.label, byKey.get(`recurring:${id}`), LATE_AFTER[id], now, automationEnabled)
+        const line = evaluateJob(id, workload.label, byKey.get(`recurring:${id}`), LATE_AFTER[id], now, recurringEnabled)
         return { id, label: workload.label, status: line.status, lastSuccessAt: line.lastSuccessAt }
       })
     : (() => { const line = health.lines.find((l) => l.id === 'heartbeat')!; return [{ id: 'heartbeat', label: 'Background work', status: line.status, lastSuccessAt: line.lastSuccessAt }] })()

@@ -1,3 +1,4 @@
+import * as automationConfig from '../src/lib/automationConfig.ts'
 import * as march2027 from '../src/lib/march2027.ts'
 import * as competition from '../src/lib/competition.ts'
 import assert from 'node:assert/strict'
@@ -10,6 +11,7 @@ async function loadTs(file, dependencies = {}) {
  const exports = {}
  const code = ts.transpileModule(await readFile(file, 'utf8'), {compilerOptions: {module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022}}).outputText
  new Function('require', 'exports', code)(name => {
+  if (name === './automationConfig') return automationConfig
   if (name in dependencies) return dependencies[name]
   throw new Error(`Unexpected test dependency: ${name}`)
  }, exports)

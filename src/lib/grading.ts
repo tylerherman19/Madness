@@ -1,4 +1,5 @@
 import 'server-only'
+import { isProductionDeployment, tournamentReliabilityEnabled } from './automationConfig'
 import type { SupabaseClient } from '@supabase/supabase-js'
 import type { Game } from '@/types'
 import { selectAll } from './db'
@@ -67,7 +68,7 @@ export async function gradeSlatePicks(
   const losers = computeLosers(completedGames)
 
   const regrade = await db.rpc('regrade_slate', { p_slate: slateId, p_games: completedGames.map((g) => g.id) })
-  if (regrade.error && !isMissingFunction(regrade.error)) throw regrade.error
+  if (regrade.error && (isProductionDeployment() || !isMissingFunction(regrade.error))) throw regrade.error
   const recomputed = !regrade.error && regrade.data ? regrade.data as { eliminated: string[]; restored: string[]; manual: string[] } : null
 
   const picks = await selectAll<{
@@ -139,6 +140,6 @@ export async function gradeSlatePicks(
     }
   }
 
-  if(process.env.TOURNAMENT_RELIABILITY_ENABLED==='true'&&completedGames.length){const {error}=await db.rpc('mark_results_graded',{p_games:completedGames.map(g=>({id:g.id,result:g.result}))});if(error)throw error}
+  if(tournamentReliabilityEnabled()&&completedGames.length){const {error}=await db.rpc('mark_results_graded',{p_games:completedGames.map(g=>({id:g.id,result:g.result}))});if(error)throw error}
   return { eliminated, advanced: [...advanced.values()] }
 }

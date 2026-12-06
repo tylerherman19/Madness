@@ -1,3 +1,4 @@
+import { isProductionDeployment } from '@/lib/automationConfig'
 import { NextRequest, NextResponse } from 'next/server'
 import { getDb } from '@/lib/testMode'
 import { requireAdmin, isUuid } from '@/lib/api'
@@ -33,7 +34,7 @@ export async function POST(
 
     let fullName: string | null = null
     const { data, error } = await supabase.rpc('issue_password_reset_link', { p_player: id, p_hash: tokenHash, p_expires: expiresAt, p_actor: actor })
-    if (error && isMissingFunction(error)) {
+    if (error && !isProductionDeployment() && isMissingFunction(error)) {
       // Before migration 032: same columns, one statement, audited separately.
       const { data: player, error: updateError } = await supabase.from('players')
         .update({ pin_reset_token: tokenHash, pin_reset_expires: expiresAt })

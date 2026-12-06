@@ -1,3 +1,4 @@
+import { automationEnabled } from '@/lib/automationConfig'
 import { NextRequest, NextResponse } from 'next/server'
 import { withOperation } from '@/lib/operations'
 import { centralClock, turnoverCaughtUp } from '@/lib/operationPolicy'
@@ -18,7 +19,7 @@ export async function GET(req: NextRequest) {
  if (skipped) return skipped
  const now = new Date()
  const db = await getDb()
- if (process.env.AUTOMATION_V2_ENABLED !== 'true' || !isAdvanceWindow(now)) return advanceSlate(db, now, 'system')
+ if (!automationEnabled() || !isAdvanceWindow(now)) return advanceSlate(db, now, 'system')
  try {
   const result = await withOperation(db, `turnover:${centralClock(now).date}`, async () => {
    const response = await advanceSlate(db, now, 'system')

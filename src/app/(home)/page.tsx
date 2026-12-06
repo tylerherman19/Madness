@@ -113,7 +113,6 @@ export default async function Today() {
     ? <>{pick === 'submitted' ? 'Change until' : 'Picks lock at'} <LocalTime iso={lockIso} /></>
     : null
 
-  const survivors = (data?.players ?? []).filter((player) => player.status === 'alive')
   const standingsProps = {
     dayLabel: period ? `Day ${dayNumber}` : 'Today',
     hiddenUntil: slate && !locked ? lockIso : null,

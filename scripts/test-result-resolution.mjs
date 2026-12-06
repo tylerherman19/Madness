@@ -1,3 +1,4 @@
+import * as automationConfig from '../src/lib/automationConfig.ts'
 // Result resolution (migration 033): manual results, void, regrade, contest_state. Runs in public and sandbox.
 import * as march2027 from '../src/lib/march2027.ts'
 import * as competition from '../src/lib/competition.ts'
@@ -14,6 +15,9 @@ for (const file of (await readdir('supabase/migrations')).filter((f) => f.endsWi
 }
 // Re-applying the migration is a no-op.
 await db.exec(await readFile('supabase/migrations/033_result_resolution.sql', 'utf8'))
+for (let i = 0; i < 2; i++) {
+  await db.exec(await readFile('supabase/migrations/049_pick_game_identity.sql', 'utf8'))
+}
 const sql = (text) => db.exec(text)
 const q = async (text, params = []) => (await db.query(text, params)).rows
 const scalar = async (text, params = []) => Object.values((await q(text, params))[0] ?? {})[0]
@@ -47,6 +51,33 @@ const espnUpsert = (g, slateN, home, away, result, score) =>
   sql(`insert into games(slate_id,espn_event_id,home_team,away_team,tip_time,result,home_score,away_score,status_state)
     values('${SL(slateN)}','ev${g}','${home}','${away}',now(),'${result}',${score},0,'post')
     on conflict(espn_event_id) do update set result=excluded.result,home_score=excluded.home_score,away_score=excluded.away_score,status_state=excluded.status_state`)
+
+// A linked pick stays attached to its exact game when a second event reuses the
+// abbreviation. A pick with missing legacy IDs can infer an unambiguous ID
+// for the no-reuse check without rewriting historical rows.
+for (const schema of ['public', 'sandbox']) {
+  await reset(schema)
+  await player(1); await player(2)
+  await slate(1, { active: true }); await slate(2); await slate(3)
+  await game(1, 1, 'A', 'B')
+  await sql(`update games set home_team_id='school-one',away_team_id='school-two' where id='${G(1)}'`)
+  await pick(1, 1, 'A')
+  await game(2, 1, 'A', 'C')
+  await sql(`update games set home_team_id='school-three',away_team_id='school-four' where id='${G(2)}'`)
+  await fails(`insert into picks(player_id,slate_id,team,auto_assigned) values('${P(2)}','${SL(1)}','A',true)`, /Team identity is ambiguous/)
+  await setResult(1, 'home_win'); await setResult(2, 'away_win')
+  assert.deepEqual((await regrade(1)).eliminated, [])
+  assert.equal((await status(1)).status, 'alive')
+  assert.equal(await scalar(`select pick_impact('${G(2)}')->'home'->>'picks'`), '0')
+
+  await game(3, 2, 'B', 'D')
+  await pick(2, 2, 'B')
+  await sql(`update games set home_team_id='school-two',away_team_id='school-five' where id='${G(3)}'`)
+  await game(4, 3, 'RENAMED', 'E')
+  await sql(`update games set home_team_id='school-two',away_team_id='school-six' where id='${G(4)}'`)
+  await fails(`insert into picks(player_id,slate_id,team,auto_assigned) values('${P(2)}','${SL(3)}','RENAMED',true)`, /Team already used/)
+  console.log(`PASS ${schema}: grading uses the linked game and known IDs prevent reuse after an abbreviation change`)
+}
 
 for (const schema of ['public', 'sandbox']) {
   // ---- 1. A manual result survives ESPN; releasing it hands control back -------------------------------
@@ -294,7 +325,8 @@ async function loadTs(file, dependencies = {}) {
   const exports = {}
   const code = ts.transpileModule(await readFile(file, 'utf8'), { compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 } }).outputText
   new Function('require', 'exports', code)((name) => {
-    if (name in dependencies) return dependencies[name]
+    if (name === './automationConfig') return automationConfig
+  if (name in dependencies) return dependencies[name]
     throw new Error(`Unexpected test dependency: ${name}`)
   }, exports)
   return exports

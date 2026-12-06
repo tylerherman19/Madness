@@ -1,3 +1,4 @@
+import { tournamentReliabilityEnabled, automationEnabled } from '@/lib/automationConfig'
 import { NextRequest, NextResponse } from 'next/server'
 import { requireCron } from '@/lib/api'
 import { supabase } from '@/lib/supabase'
@@ -16,11 +17,11 @@ export async function GET(req: NextRequest) {
  const unauthorized = requireCron(req)
  if (unauthorized) return unauthorized
  const batchRequested = req.nextUrl.searchParams.get('batch') === '1'
- if (batchRequested && (process.env.AUTOMATION_V2_ENABLED !== 'true' || process.env.TOURNAMENT_RELIABILITY_ENABLED !== 'true')) {
+ if (batchRequested && (!automationEnabled() || !tournamentReliabilityEnabled())) {
   return NextResponse.json({ error: 'Batch scheduling requires durable tournament automation' }, { status: 409 })
  }
- if (process.env.AUTOMATION_V2_ENABLED !== 'true') return NextResponse.json({ ok: true, enabled: false })
- if(process.env.TOURNAMENT_RELIABILITY_ENABLED==='true') {
+ if (!automationEnabled()) return NextResponse.json({ error: 'Automation is disabled' }, { status: 409 })
+ if(tournamentReliabilityEnabled()) {
   const kind=req.nextUrl.searchParams.get('workload') as Workload|null
   if (batchRequested) {
    if (kind !== null) return NextResponse.json({ error: 'Choose batch or one workload' }, { status: 400 })

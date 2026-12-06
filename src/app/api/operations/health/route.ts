@@ -1,39 +1,88 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { timingSafeEqual } from 'node:crypto'
+import { automationEnabled, isProductionDeployment, outboxDeliveryEnabled, tournamentReliabilityEnabled } from '@/lib/automationConfig'
 import { supabase } from '@/lib/supabase'
 import { sessionSecretStatus } from '@/lib/sessionSecret'
-import { centralClock, operationIsStale } from '@/lib/operationPolicy'
-import { getSchedulerHealth } from '@/lib/schedulerHealth'
+
 export const dynamic = 'force-dynamic'
 
+type LaunchHealth = {
+  scheduler: { enabled: boolean; overdue: string[] } | null
+  turnover: { problem: string; activeDate: string | null; expectedDate: string } | null
+  jobsNeedReview: boolean
+  notificationsNeedReview: boolean
+  deliveryMode: 'record-only' | 'test-recipients' | 'live' | null
+  gradingBackupReady: boolean
+  contestUpdateReady: boolean
+  entryMaintenanceReady: boolean
+  pickIdentityReady: boolean
+}
+
+const headers = { 'Cache-Control': 'no-store' }
+
 export async function GET(req: NextRequest) {
- const secret = process.env.MONITOR_SECRET
- const provided = req.headers.get('authorization')?.replace(/^Bearer /, '') ?? ''
- if (!secret || Buffer.byteLength(secret) !== Buffer.byteLength(provided) || !timingSafeEqual(Buffer.from(secret), Buffer.from(provided))) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
- try {
-  const now = new Date()
-  const enabled = process.env.AUTOMATION_V2_ENABLED === 'true'
-  const scheduler = await getSchedulerHealth()
-  const problems = scheduler?.enabled ? [...scheduler.overdue] : []
-  if (scheduler?.enabled && (!enabled || process.env.TOURNAMENT_RELIABILITY_ENABLED !== 'true')) problems.push('worker-disabled')
-  if (enabled && !scheduler?.enabled) {
-   const workerQuery = supabase.from('operation_runs').select('last_success_at')
-   const tournament = process.env.TOURNAMENT_RELIABILITY_ENABLED === 'true'
-   const [worker, slate] = await Promise.all([
-    (tournament ? workerQuery.eq('key', 'recurring:results') : workerQuery.like('key', 'worker:%').not('last_success_at', 'is', null).order('last_success_at', { ascending: false }).limit(1)).maybeSingle(),
-    supabase.from('slates').select('slate_date').eq('is_active', true).maybeSingle(),
-   ])
-   if (worker.error || slate.error) throw worker.error ?? slate.error
-   if (operationIsStale(worker.data?.last_success_at ?? null, now, 10)) problems.push('worker-stale')
-   const clock = centralClock(now)
-   if ((clock.hour > 3 || clock.hour === 3 && clock.minute >= 15) && slate.data && slate.data.slate_date < clock.date) problems.push('turnover-overdue')
+  const secret = process.env.MONITOR_SECRET
+  const provided = req.headers.get('authorization')?.replace(/^Bearer /, '') ?? ''
+  if (!secret || Buffer.byteLength(secret) !== Buffer.byteLength(provided) ||
+      !timingSafeEqual(Buffer.from(secret), Buffer.from(provided))) {
+    return NextResponse.json({ error: 'Unauthorized' }, { status: 401, headers })
   }
-  const { count: failedJobs, error: jobError } = await supabase.from('operation_runs').select('key', {count:'exact',head:true}).eq('status','review')
-  if (jobError) throw jobError
-  if (enabled && failedJobs) problems.push('jobs-need-review')
-  const { count, error: outboxError } = await supabase.from('notification_outbox').select('id', { count: 'exact', head: true }).eq('status','review').gte('attempts',6)
-  if (outboxError) throw outboxError
-  if (process.env.OUTBOX_DELIVERY_ENABLED === 'true' && count) problems.push('notifications-need-review')
-  return NextResponse.json({ ok: !problems.length, automationEnabled: enabled, problems, sessionSecret: sessionSecretStatus(), checkedAt: now.toISOString() }, { status: problems.length ? 503 : 200, headers: { 'Cache-Control': 'no-store' } })
- } catch { return NextResponse.json({ ok: false, problems: ['operations-schema-or-database-unavailable'] }, { status: 503, headers: { 'Cache-Control': 'no-store' } }) }
+
+  const now = new Date().toISOString()
+  const production = isProductionDeployment()
+  const automation = automationEnabled()
+  const sessionSecret = sessionSecretStatus()
+  const problems: string[] = []
+  if (production) {
+    if (sessionSecret !== 'ok') problems.push('session-secret-weak')
+    if ([process.env.AUTOMATION_V2_ENABLED, process.env.TOURNAMENT_RELIABILITY_ENABLED]
+      .some(value => value !== undefined && value !== 'true')) {
+      problems.push('legacy-flag-conflicts-with-production')
+    }
+  }
+
+  try {
+    const { data, error } = await supabase.rpc('madness_launch_health', { p_now: now })
+    if (error || !data) {
+      if (error?.code === 'PGRST202' || error?.code === '42883') {
+        problems.push('launch-schema-not-ready')
+      } else {
+        problems.push('operations-schema-or-database-unavailable')
+      }
+      return NextResponse.json({ ok: false, problems, checkedAt: now }, { status: 503, headers })
+    }
+    const health = data as LaunchHealth
+    if (production && !health.gradingBackupReady) problems.push('pending-grading-backup-not-ready')
+    if (production && !health.pickIdentityReady) problems.push('pick-identity-schema-not-ready')
+    if (production && !health.entryMaintenanceReady) problems.push('entry-maintenance-schema-not-ready')
+    if (production && !health.contestUpdateReady) problems.push('contest-update-schema-not-ready')
+    if (health.scheduler?.enabled) {
+      problems.push(...health.scheduler.overdue)
+      if (!automation || !tournamentReliabilityEnabled()) problems.push('worker-disabled')
+    } else if (production) {
+      problems.push('scheduler-disabled')
+    }
+    if (health.turnover) problems.push(health.turnover.problem)
+    if (automation && health.jobsNeedReview) problems.push('jobs-need-review')
+    if (outboxDeliveryEnabled() && health.notificationsNeedReview) problems.push('notifications-need-review')
+    if (health.deliveryMode === null) problems.push('delivery-mode-unavailable')
+    if (health.deliveryMode && health.deliveryMode !== 'record-only' &&
+        (!outboxDeliveryEnabled() || !process.env.RESEND_API_KEY || !process.env.RESEND_WEBHOOK_SECRET ||
+         (production && health.deliveryMode === 'live' && process.env.LIVE_EMAIL_ACTIVATION_APPROVED !== 'true'))) {
+      problems.push('delivery-config-mismatch')
+    }
+    return NextResponse.json({
+      ok: problems.length === 0,
+      automationEnabled: automation,
+      schedulerEnabled: health.scheduler?.enabled ?? false,
+      turnover: health.turnover,
+      deliveryMode: health.deliveryMode,
+      sessionSecret,
+      checkedAt: now,
+      problems,
+    }, { status: problems.length ? 503 : 200, headers })
+  } catch {
+    problems.push('operations-schema-or-database-unavailable')
+    return NextResponse.json({ ok: false, problems, checkedAt: now }, { status: 503, headers })
+  }
 }

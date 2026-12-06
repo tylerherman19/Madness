@@ -1,3 +1,4 @@
+import { automationEnabled } from './automationConfig'
 import { getPoolConfig } from '@/lib/pool'
 import { revalidateContest } from '@/lib/revalidateContest'
 import { NextResponse } from 'next/server'
@@ -43,7 +44,7 @@ export async function syncResults(
     const pending = orderRecoveryDates(overdue.filter(slate => !slate.is_active && (pickedIds.has(slate.id) || slate.slate_date >= active.slate_date) &&
       storedGames.some(game => game.slate_id === slate.id && game.result === 'pending' &&
         (!skipUnchanged || pendingResultProbeDue(game, slate.result_checked_at, now))))
-      , process.env.AUTOMATION_V2_ENABLED === 'true')
+      , automationEnabled())
     // A future active day is valid before the season opens. Result polling
     // must not turn an unpublished future scoreboard into a worker failure.
     const candidates = [...(active.slate_date <= today ? [active] : []), ...pending.slice(0, 3)]
@@ -63,7 +64,7 @@ export async function syncResults(
             slate.slate_number, games.filter(game => !reviewGames.has(game.id) && game.result !== 'pending')) })
         }
       } catch (error) { failures.push(`${slate.slate_date}: ${describeError(error).slice(0, 200)}`) }
-      if (process.env.AUTOMATION_V2_ENABLED === 'true') {
+      if (automationEnabled()) {
         const { error } = await supabase.from('slates').update({ result_checked_at: new Date().toISOString() }).eq('id', slate.id)
         if (error) throw error
       }

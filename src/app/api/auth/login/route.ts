@@ -1,12 +1,15 @@
 import { createHash } from 'node:crypto'
 import { NextRequest, NextResponse } from 'next/server'
 import { getDb } from '@/lib/testMode'
-import { MAX_PASSWORD_LENGTH, verifyPassword, unknownAccountHash } from '@/lib/password'
+import { verifyPassword, unknownAccountHash } from '@/lib/password'
 import { createSession } from '@/lib/session'
 import { checkRateLimit, getIP } from '@/lib/rateLimit'
 import { escapeIlike } from '@/lib/api'
 import { serverError } from '@/lib/alerts'
 import { SessionSecretError } from '@/lib/sessionSecret'
+
+// Accept previously issued passwords with up to 72 string code units.
+const MAX_LOGIN_PASSWORD_LENGTH = 72
 
 export async function POST(req: NextRequest) {
   try {
@@ -21,7 +24,7 @@ export async function POST(req: NextRequest) {
     if (typeof email !== 'string' || !email.trim() || email.length > 254) {
       return NextResponse.json({ error: 'Invalid email' }, { status: 400 })
     }
-    if (typeof password !== 'string' || password.length > MAX_PASSWORD_LENGTH) {
+    if (typeof password !== 'string' || password.length > MAX_LOGIN_PASSWORD_LENGTH) {
       return NextResponse.json({ error: 'Invalid password' }, { status: 400 })
     }
 

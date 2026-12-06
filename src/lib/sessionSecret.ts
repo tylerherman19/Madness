@@ -2,8 +2,8 @@
 // unsubscribe links. This module is dependency-free (no `server-only`) so the
 // proxy and the unit tests can use it. It never logs or returns the value.
 //
-// Validation is lazy (per request, never at import or build time). By default a
-// weak secret only warns; refusal needs SESSION_SECRET_ENFORCEMENT=enforce.
+// Vercel production validates at server startup and on access. Other
+// environments can opt into the same enforcement for production builds.
 
 export const MIN_SESSION_SECRET_LENGTH = 32
 
@@ -44,20 +44,19 @@ function warnOnce(message: string) {
 }
 
 export const sessionSecretEnforced = (env: Env = process.env): boolean =>
-  env.SESSION_SECRET_ENFORCEMENT?.trim().toLowerCase() === 'enforce'
+  env.VERCEL_ENV === 'production' || env.SESSION_SECRET_ENFORCEMENT?.trim().toLowerCase() === 'enforce'
 
 // 'ok' or 'weak' only: never the value or its length. A missing secret is 'weak'.
 export function sessionSecretStatus(env: Env = process.env): 'ok' | 'weak' {
   return sessionSecretProblem(env.SESSION_SECRET) ? 'weak' : 'ok'
 }
 
-// Default: a weak production secret logs one warning per server instance and
-// keeps working exactly as before. Only SESSION_SECRET_ENFORCEMENT=enforce
-// refuses it. Development and the browser-test server only need a value.
+// Local development needs a value. Production rejects weak secrets even
+// when the optional enforcement switch is missing.
 export function readSessionSecret(env: Env = process.env): string {
   const value = env.SESSION_SECRET
   if (!value) throw new SessionSecretError('SESSION_SECRET is not set')
-  if (env.NODE_ENV !== 'production') return value
+  if (env.NODE_ENV !== 'production' && !sessionSecretEnforced(env)) return value
   const problem = sessionSecretProblem(value)
   if (!problem) return value
   if (sessionSecretEnforced(env)) throw new SessionSecretError(problem)

@@ -1,3 +1,4 @@
+import { tournamentReliabilityEnabled, automationEnabled } from '@/lib/automationConfig'
 import Link from 'next/link'
 import { redirect, notFound } from 'next/navigation'
 import { getAdminSession } from '@/lib/session'
@@ -103,7 +104,7 @@ export default async function SystemView({
       {view === 'email' && (
         <p><strong>{ready ? 'Email sending is switched on in this environment.' : 'Email is switched off.'}</strong> {ready ? '' : 'Nothing is being sent, and the controls below cannot turn sending on.'}</p>
       )}
-      {process.env.TOURNAMENT_RELIABILITY_ENABLED!=='true'&&<p>New tournament operations are awaiting schema verification and activation. Player picks continue through the existing acceptance path. Email sending remains controlled by the master switch.</p>}
+      {!tournamentReliabilityEnabled()&&<p>New tournament operations are awaiting schema verification and activation. Player picks continue through the existing acceptance path. Email sending remains controlled by the master switch.</p>}
       <p>Observed {stamp(new Date().toISOString())}. All times are Central.</p>
     </>
   )
@@ -174,7 +175,7 @@ export default async function SystemView({
           <dd>Reachable for this observation</dd>
           <dt>Background processing</dt>
           <dd>
-            {process.env.AUTOMATION_V2_ENABLED !== 'true'
+            {!automationEnabled()
               ? 'Disabled'
               : stale
                 ? 'Delayed or unknown'

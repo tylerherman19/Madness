@@ -1,4 +1,5 @@
 import 'server-only'
+import { isProductionDeployment, outboxDeliveryEnabled } from './automationConfig'
 import type { SupabaseClient } from '@supabase/supabase-js'
 import { openRequest, renderNotification, type DeliveryEvent } from './delivery'
 import { deliveryFailure } from './deliveryPolicy'
@@ -8,13 +9,14 @@ import { getPoolConfig } from './pool'
 import type { Slate } from '@/types'
 
 export async function deliverNotifications(db: SupabaseClient) {
-  if (
-    process.env.EMAILS_ENABLED !== 'true' ||
-    process.env.OUTBOX_DELIVERY_ENABLED !== 'true'
-  )
-    return { accepted: 0, disabled: true }
+  if (!outboxDeliveryEnabled()) return { accepted: 0, disabled: true }
   if (!process.env.RESEND_API_KEY)
     throw new Error('Email provider not configured')
+  if (isProductionDeployment() && process.env.LIVE_EMAIL_ACTIVATION_APPROVED !== 'true') {
+    const { data: settings, error: settingsError } = await db.from('delivery_settings').select('mode').eq('id', true).single()
+    if (settingsError) throw settingsError
+    if (settings.mode === 'live') return { accepted: 0, disabled: true }
+  }
   const { data, error } = await db.rpc('claim_notifications', { p_limit: 30 })
   if (error) throw error
   const events = (data ?? []) as DeliveryEvent[]

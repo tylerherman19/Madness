@@ -1,3 +1,4 @@
+import * as automationConfig from '../src/lib/automationConfig.ts'
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { readFile } from 'node:fs/promises'
@@ -102,6 +103,7 @@ async function recoveryMarkup(record, { error = null, sandbox = false } = {}) {
  const code = ts.transpileModule(source, { compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022, jsx: ts.JsxEmit.ReactJSX } }).outputText
  const compiledModule = { exports: {} }
  const imports = {
+  '@/lib/automationConfig': automationConfig,
   'next/link': { default: ({ href, children }) => React.createElement('a', { href }, children) },
   'next/navigation': { redirect: () => { throw new Error('Unexpected redirect') }, notFound: () => { throw new Error('Unexpected missing view') } },
   '@/lib/session': { getAdminSession: async () => true },

@@ -5,10 +5,22 @@
 The database checks what is due every minute. It sends a single authenticated batch request to Vercel only when there is work. The application keeps per-job leases and retry times. Supabase performs routine retention directly. GitHub can call the worker once for manual recovery and checks availability independently every 30 minutes. The original rollout below documents the earlier scheduler.
 
 1. Confirm the production database is `March-1` (`ugyimdqnyanmxayhdvje`) and verify the last encrypted backup restored. Rehearse an idle period, an active slate, the shared Elite Eight deadline, an incomplete feed and a missed worker run with isolated fixtures.
-2. Keep the old fan-out stopped during recovery from a Vercel quota pause. Run `hobby-scheduler-pause.sql` in the production Supabase SQL editor and confirm the listed jobs are inactive. Apply only migrations 043–046, in order, in one maintenance window. They do not activate dispatch. Confirm a backup succeeds after the last migration.
-3. Confirm Vercel serves the reviewed revision and production automation flags remain enabled. Use **Run Madness worker manually** with `batch` to check eligibility and dispatch. If GitHub still marks the replaced workflow as manually disabled, verify `main` contains the dispatch-only definition before enabling it, or call the authenticated batch endpoint using existing authorization. A no-work response is valid between slates.
-4. Run `hobby-scheduler-cutover.sql` as the existing cron owner. Verify the three old jobs are inactive, the two new jobs are active, and `/api/operations/health` reports no overdue work. Check actual recurring job completion and the absence of dispatches during an idle window. The Vercel backstops now skip the work handled by the active database scheduler. After verification, unregister overlapping Vercel cron entries and preserve the separate operator daily summary.
+2. Keep the old fan-out stopped during recovery from a Vercel quota pause. Run `hobby-scheduler-pause.sql` in the production Supabase SQL editor and confirm the listed jobs are inactive. Verify the pre-cutover schema, then apply only the missing migrations through 049, in order. They do not activate dispatch. Confirm a new public backup includes `madness_pending_grading` and restores successfully.
+3. Confirm Vercel serves the reviewed revision and both legacy automation flags are absent or exactly `true`. Confirm the independently configured monitor authenticates and the production session secret passes startup validation. Use **Run Madness worker manually** with `batch` to check eligibility and dispatch. If GitHub still marks the replaced workflow as manually disabled, verify `main` contains the dispatch-only definition before enabling it, or call the authenticated batch endpoint using existing authorization. A no-work response is valid between slates.
+4. Run `hobby-scheduler-cutover.sql` as the existing cron owner. Verify the three old jobs are inactive, the two new jobs are active, and `/api/operations/health` reports no overdue work. Check actual assignment, grading and turnover on a representative slate. Measure idle dispatch and keep the old jobs inactive. The Vercel backstops now skip the work handled by the active database scheduler. After verification, unregister overlapping Vercel cron entries and preserve the separate operator daily summary.
 5. For rollback, run `hobby-scheduler-pause.sql`. Keep the durable operation and grading queues. Resume individual urgent jobs manually as needed while repairing the worker. Recheck deferred results and assignment before reopening fast cadence. Keep email delivery settings at their existing values during this cutover.
+
+### Active day did not advance
+
+The health response separates scheduler activity from turnover. `turnover-blocked`
+means the worker ran and reported a wait. `turnover-overdue` means a known playing
+day should be active by now. The response includes the active and expected Central
+dates. Dark days and finished contests can remain idle.
+
+1. Check **Admin → System** for the active date, scheduler status and open incidents. Compare this with today's expected schedule and pick deadline.
+2. If a picked game is postponed, void, or disputed, confirm the status and affected entries in **Admin → Results**. Use the existing reasoned result or void controls. Review pending assignment and grading.
+3. If the next slate is missing or held, verify it in **Admin → Schedule** and correct the feed or schedule before advancing. If the deadline already passed, use **Jump to the current day** only after checking its preview and which days it will skip.
+4. Confirm the expected date is active, picks are available if the deadline is still open, and operations health cleared the turnover problem. A worker response alone is insufficient verification.
 
 ### Usage checks
 

@@ -65,7 +65,10 @@ npm run dev
 | --- | --- |
 | `SUPABASE_URL` | Project URL |
 | `SUPABASE_SERVICE_ROLE_KEY` | Server-side DB access (bypasses RLS) |
-| `SESSION_SECRET` | Signs session cookies — `openssl rand -base64 32` |
+| `SESSION_SECRET` | Signs sessions and links. Generate with `openssl rand -base64 32`. Vercel production rejects weak values at startup. |
+| `MONITOR_SECRET` | Match the bearer secret configured in the GitHub uptime workflow. |
+| `AUTOMATION_V2_ENABLED`, `TOURNAMENT_RELIABILITY_ENABLED` | Vercel production always uses the durable paths. Leave unset or set to `true` there. Isolated legacy fixtures can run with the switches off. |
+| `OUTBOX_DELIVERY_ENABLED` | Must be `true` with `EMAILS_ENABLED=true` for queued player mail to send, subject to delivery mode. |
 | `ADMIN_PASSWORD_HASH` | bcrypt hash of the admin password |
 | `RESEND_API_KEY` | Unused while `EMAILS_ENABLED` is off |
 | `EMAILS_ENABLED` | Must be exactly `true` to send mail. Anything else = silence |
@@ -78,15 +81,14 @@ npm run dev
 
 ## Database
 
-`supabase/migrations/` — apply `001` through `021` in order against a blank project.
-They create the `public` schema plus a mirrored `sandbox` schema used by Test Mode.
+On a blank development or staging project, apply the SQL files in
+[`supabase/migrations/`](supabase/migrations) in filename order. Missing
+numbers are intentional. The files create the public and sandbox schemas.
 
-- `020` turns row-level security back on for `slates`, `teams`, `games`, `picks`
-  and `pools` (014/017 had left it off, exposing them to the anon key). The app
-  uses the service role key, which bypasses RLS, so nothing else changes.
-- `021` adds per-slate sync/auto-assign bookkeeping and the
-  `claim_slate_auto_assign()` function. The app runs without it, but first-tip
-  auto-assign stays off until it is applied (the daily cron still runs).
+On an existing database, verify the actual schema and apply only the reviewed,
+unapplied migrations. Earlier migrations contain destructive setup. For the
+current production upgrade and verification order, use the
+[scheduler runbook](docs/reliability/RUNBOOK.md#vercel-hobby-scheduler).
 
 Large reads (a season's games and picks) are paged through `src/lib/db.ts`:
 PostgREST silently caps every response at 1,000 rows by default. The first
@@ -144,20 +146,21 @@ request `?sandbox=1`, which is never cached. Timing rules live in
 
 ## Scheduled jobs
 
+Supabase Cron owns recurring contest work after cutover. It checks once a minute
+for due work and dispatches one authenticated Vercel batch only when needed.
+
 | Job | When |
 | --- | --- |
-| Auto-assign missed picks | After the active day's first tip — the enabled durable worker processes bounded batches without visitors. Page requests and the 06:00 UTC cron (1 AM CDT / midnight CST) remain backstops. |
-| Sync results + grade | 07:00 UTC (2 AM CDT / 1 AM CST); overdue unfinished days remain eligible for reconciliation. |
-| Advance to the next game day | Starts at 3:00 AM Central (08:00/09:00 UTC entries cover DST). The enabled worker retries delayed turnover later that day; skips days without games. |
-| Reminders | Enabled worker queues events in the 2-hour and 30-minute pre-lock windows. Separate delivery switches must be enabled to send. Legacy 15:00 UTC queue remains a fallback when v2 is off. |
-| Daily summary text | 13:00 UTC (~7–8 AM Central): last 24h of picks, eliminations, signups and failures |
+| Auto-assign missed picks | After lock, in bounded, resumable batches. |
+| Sync results and grade | While games are in progress and as corrections arrive. |
+| Open the next game day | From 3 a.m. Central, once results, assignment, and grading allow a safe turnover. |
+| Reminders | In the two-hour and 30-minute pre-lock windows. Player email is governed by its separate delivery settings. |
+| Daily operator summary | Vercel at 13:00 UTC. |
+| Manual worker recovery | GitHub Actions or the authenticated worker. |
 
-The overnight backstops run before either turnover entry so moving turnover
-earlier does not race the old slate's missed-pick assignment. These times
-are scheduled targets, subject to the hosting plan's execution precision.
-Turnover requires final results, completed assignment and grading before
-transactional activation. Reminder and elimination delivery also requires
-`OUTBOX_DELIVERY_ENABLED=true`; this release leaves it off.
+Vercel's older recurring contest schedules are backstops during cutover. They
+stand down once the Supabase scheduler is enabled. Remove their registrations
+after real production runs have been verified, keeping the daily operator summary.
 
 ## Audit log and failure alerts
 
@@ -176,8 +179,8 @@ transactional activation. Reminder and elimination delivery also requires
   `ALERT_SMS_TO`. `OPERATIONAL_ALERTS_ENABLED=false` turns them off; previews and local runs
   only record them unless it is `true`. The audit page's **Send test text** button reports
   whether the provider accepted it.
-- `.github/workflows/uptime.yml` checks `/api/health` and `/api/operations/health` every 10
-  minutes from GitHub, independently of the database and of email. GitHub notifies whoever
+- `.github/workflows/uptime.yml` checks `/api/health` and `/api/operations/health` at :07 and :37 past the hour from GitHub, independently of the scheduler and Resend. A missing monitor secret fails the
+  workflow, even when basic availability passes. GitHub notifies whoever
   last edited the workflow's schedule about a failed run (per their notification settings);
   scheduled runs are best-effort and GitHub pauses them after 60 days without repository activity.
 
@@ -203,11 +206,10 @@ Social metadata, crawler files, and branded fallback screens ship with the app. 
 
 ## Operational reliability
 
-See [the operational release guide](docs/automation-release.md) for the new worker,
-fenced assignment/retry state, signed delivery callbacks, notification preferences,
-encrypted backup/restore drill, retention policy and deployment prerequisites.
-Migration 024 and explicit feature activation are required before the durable
-worker or delivery queue runs. Existing daily backstops remain configured.
+See the [current production runbook](docs/reliability/RUNBOOK.md) for
+scheduler activation, readiness checks, and recovery. The
+[original operational release guide](docs/automation-release.md) documents
+the earlier staged rollout and the delivery and backup safeguards.
 
 Validation: `npm test`, `npm run test:db`, `npm run test:operations`,
 `npm run test:e2e`, `npm run lint`, `npm run build`. Browser fixtures use

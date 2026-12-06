@@ -1,3 +1,5 @@
+import { passwordValidationError } from './passwordPolicy.ts'
+
 // Entries on this domain are the site's own test accounts: every public page,
 // count and export hides them (src/lib/dashboard.ts, email.ts, migration 033).
 // A public signup must never be able to create one (INT-03). Fixture code
@@ -21,6 +23,5 @@ export function signupValidationError(body: unknown): string | null {
   if (isReservedTestEmail(email)) return 'That email address cannot be used. Sign up with your own email.'
   if (phone.trim().length > 20 || !/^[+()\d\s.\-]+$/.test(phone.trim()) || phone.replace(/\D/g, '').length < 7) return 'Enter a valid phone number (max 20 characters)'
   if (venmo.trim().length > 50 || !/^@?[a-zA-Z0-9_-]+$/.test(venmo.trim())) return 'Enter a valid Venmo handle (max 50 characters)'
-  if (password.length < 8 || password.length > 72 || new TextEncoder().encode(password).length > 72) return 'Password must be 8–72 characters and at most 72 UTF-8 bytes'
-  return null
+  return passwordValidationError(password)
 }

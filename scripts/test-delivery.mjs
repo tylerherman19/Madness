@@ -1,3 +1,4 @@
+import * as automationConfig from '../src/lib/automationConfig.ts'
 // Mocked provider fault injection; this is functional evidence, not provider capacity.
 import { readFile } from 'node:fs/promises'
 import ts from 'typescript'
@@ -96,7 +97,7 @@ const { deliverNotifications } = module(
         text: 'Frozen text',
       }),
     },
-    './deliveryPolicy': policy,
+    './deliveryPolicy': policy, './automationConfig': automationConfig,
     './competition': {},
     './seasonData': {},
     './pool': {},

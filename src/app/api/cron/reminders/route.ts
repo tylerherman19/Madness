@@ -1,3 +1,4 @@
+import { automationEnabled } from '@/lib/automationConfig'
 import { NextRequest, NextResponse } from 'next/server'
 import { getDb, getEffectiveNow } from '@/lib/testMode'
 import { requireAdmin, requireCron } from '@/lib/api'
@@ -9,12 +10,12 @@ export async function GET(req: NextRequest) {
  if (unauthorized) return unauthorized
  const skipped = await legacyCronResponse()
  if (skipped) return skipped
- if (process.env.AUTOMATION_V2_ENABLED === 'true') return NextResponse.json({ok:true,message:'Deadline worker handles reminders'})
+ if (automationEnabled()) return NextResponse.json({ok:true,message:'Deadline worker handles reminders'})
  return queueReminders(await getDb(), await getEffectiveNow(), undefined, getEffectiveNow)
 }
 export async function POST() {
  const unauthorized = await requireAdmin()
  if (unauthorized) return unauthorized
- if (process.env.AUTOMATION_V2_ENABLED === 'true') return NextResponse.json({ok:true,message:'Deadline worker handles reminders'})
+ if (automationEnabled()) return NextResponse.json({ok:true,message:'Deadline worker handles reminders'})
  return queueReminders(await getDb(), await getEffectiveNow(), undefined, getEffectiveNow)
 }
