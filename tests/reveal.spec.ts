@@ -27,7 +27,7 @@ test('public feeds hide picks until the stored lock, for anonymous and signed-in
  // The viewer still sees their own pick before lock (from the page, not the shared feed).
  const page=await (await playwright.chromium.launch()).newPage({baseURL,storageState:await request.storageState()})
  await page.goto('/sweat')
- await expect(page.getByLabel('Your status')).toContainText('You:')
+ await expect(page.getByLabel('Your status')).toContainText('Your pick')
  const anonymousPage=await (await playwright.chromium.launch()).newPage({baseURL})
  await anonymousPage.goto('/sweat')
  await expect(anonymousPage.getByLabel('Your status')).toContainText('Picks are hidden until')

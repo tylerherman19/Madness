@@ -4,6 +4,7 @@ import { useEffect, useRef, useState } from 'react'
 import Link from 'next/link'
 import { useRouter } from 'next/navigation'
 import { useViewerTimeZone } from '@/app/components/LocalTime'
+import LockCountdown from '@/app/components/LockCountdown'
 import TeamLogo from '@/app/components/TeamLogo'
 import { formatClock } from '@/lib/deadline'
 import { brandFor, type TeamBrandDirectory } from '@/lib/teamBrand'
@@ -11,7 +12,7 @@ import { pairRequest, sameTeams } from '@/lib/elitePair'
 import type { GameRow, SavedPick } from './PickForm'
 import s from '@/app/components/pp.module.css'
 
-const rule = 'New for 2027: Choose two teams from either day of the Elite Eight. Submit both before Saturday’s first tip.'
+const rule = 'Choose two teams to submit.'
 
 const teamsOf = (picks: SavedPick[]) => picks.map((pick) => pick.team)
 const versionOf = (picks: SavedPick[]) => picks.map((pick) => `${pick.id}/${pick.team}/${pick.updatedAt}`).sort().join()
@@ -29,7 +30,7 @@ export default function EliteEightForm({ gameRows, savedPicks, locked: serverLoc
   const [error, setError] = useState(false)
   const [clockLocked, setClockLocked] = useState(false)
   const request = useRef<string | null>(null)
-  const name = (team: string) => brandFor(team, teamBrands).name
+  const name = (team: string) => brandFor(team, teamBrands).shortName
   const names = (teams: string[]) => teams.map(name).join(' and ')
 
   // The page refreshes while this form stays open (at the lock, on focus, when
@@ -54,6 +55,7 @@ export default function EliteEightForm({ gameRows, savedPicks, locked: serverLoc
       }
     }
   }
+  const dayOf = (iso: string) => new Intl.DateTimeFormat('en-US', { timeZone: 'America/Chicago', weekday: 'long' }).format(new Date(iso))
   const games = [...gameRows].sort((a, b) => a.kickoff.localeCompare(b.kickoff))
   const lockedAt = games[0]?.deadline
   const locked = serverLocked || clockLocked
@@ -127,35 +129,67 @@ export default function EliteEightForm({ gameRows, savedPicks, locked: serverLoc
     }
   }
 
-  return <>
-    <p className={s.kicker}>March 27–28, 2027</p>
-    <h1 className={s.title}>Elite Eight picks</h1>
-    <p className={s.notice}>{rule} Both teams must win for you to advance.</p>
-    {lockedAt && <p className={s.availLine}><b>Saturday deadline:</b> {formatClock(lockedAt, zone)}</p>}
+  const days = [...new Set(games.map(game => dayOf(game.kickoff)))]
+  const label = busy ? 'Saving…' : uncertain ? 'Try again' : saved.length ? 'Save both picks' : 'Submit both picks'
+  const button = locked && !uncertain
+    ? <Link className={`${s.cta} ${s.ctaQuiet}`} href="/sweat">View picks</Link>
+    : <button className={s.cta} type="button" disabled={disabled} title={showHint ? rule : undefined} onClick={() => void submit()}>{label}</button>
+  const notice = message && !busy && <p className={error ? s.alert : s.notice} role={error ? 'alert' : 'status'}>{message}</p>
+  return <div className={s.withDock}>
+    <div className={s.pickHeader}>
+      <div>
+        <h1 className={s.title}>Elite Eight</h1>
+        <p className={s.subtitle}>March 27–28, 2027</p>
+      </div>
+      {lockedAt && <div className={s.lockBox}><span>Locks at {formatClock(lockedAt, zone)} Saturday</span><LockCountdown deadline={lockedAt} serverNow={serverNow} className={s.lockClock} soonClassName={s.clockSoon} /></div>}
+    </div>
+    {lockedAt && <div className={s.mobileLock}><span>Locks at {formatClock(lockedAt, zone)} Saturday</span><b><LockCountdown deadline={lockedAt} serverNow={serverNow} /></b></div>}
+    {!locked && <section className={s.newRule} aria-labelledby="elite-new">
+      <h2 id="elite-new"><span>New for 2027</span> Pick two teams, not one</h2>
+      <ul>
+        <li>Take both from the same day or one from each.</li>
+        <li><b>Both must win.</b> If either one loses, you’re out.</li>
+        <li>Submit both before Saturday’s first tip, even for a Sunday game.</li>
+        <li>Miss the lock and you get the two best seeds you have left.</li>
+      </ul>
+    </section>}
     {tooLate.length > 0 && <p className={s.alert} role="alert">Picks locked before you submitted. {names(tooLate)} {tooLate.length === 1 ? 'was' : 'were'} not saved.</p>}
     {locked && <p className={s.notice}>{saved.length === 2 ? `Your two picks are locked: ${names(shown)}.${saved.some(p => p.autoAssigned) ? ' They were assigned to you at the deadline.' : ''}` : 'Picks are closed or the full Elite Eight schedule is still being confirmed.'}</p>}
     {resultPending && !locked && <p className={s.notice}>We’re waiting for your previous win to be confirmed before you can submit.</p>}
-    <div className={s.pickGrid} role="group" aria-label="Elite Eight teams">
-      {games.map(game => <div className={s.pickGame} key={game.gameId}>
-        <p className={s.pickMeta}><b>{new Intl.DateTimeFormat('en-US', { timeZone: 'America/Chicago', weekday: 'long' }).format(new Date(game.kickoff))} · {formatClock(game.kickoff, zone)}</b></p>
-        {[game.away, game.home].map(side => <button type="button" key={side.team} className={s.teamBtn}
-          data-state={shown.includes(side.team) ? 'selected' : side.used ? 'used' : undefined}
-          aria-pressed={shown.includes(side.team)} disabled={busy || uncertain || locked || side.used || (!selected.includes(side.team) && selected.length === 2)}
-          onClick={() => toggle(side.team)}>
-          <span className={s.teamTag}>{side.seed}</span><TeamLogo team={side.team} brands={teamBrands} size={26}/>
-          <span className={s.teamName}>{name(side.team)}</span>
-        </button>)}
-      </div>)}
+    <div className={s.split} style={{ marginTop: 24 }}>
+      <section role="group" aria-label="Elite Eight teams">
+        {days.map(day => <div key={day} className={s.eliteDay}>
+          <h2>{day}</h2>
+          <div className={s.pickGrid}>
+            {games.filter(game => dayOf(game.kickoff) === day).map(game => <div className={s.pickGame} key={game.gameId}>
+              <div className={s.pickMeta}><b>{formatClock(game.kickoff, zone, false)}</b><span>{game.tv ?? ''}</span></div>
+              {[game.away, game.home].map(side => <button type="button" key={side.team} className={s.teamBtn}
+                data-state={shown.includes(side.team) ? 'selected' : side.used ? 'used' : undefined}
+                aria-pressed={shown.includes(side.team)} disabled={busy || uncertain || locked || side.used || (!selected.includes(side.team) && selected.length === 2)}
+                onClick={() => toggle(side.team)}>
+                <span className={s.teamTag}>{side.seed}</span><TeamLogo team={side.team} brands={teamBrands} size={26}/>
+                <span className={s.teamName}>{name(side.team)}</span>
+                <span className={s.teamNote}>{side.used ? `Used${side.usedOn ? ` ${side.usedOn}` : ''}` : ''}</span>
+              </button>)}
+            </div>)}
+          </div>
+        </div>)}
+      </section>
+      <aside className={s.aside} aria-label="Your picks"><div className={s.pickPanel}>
+        <div className={s.asideHead}><h2>Your picks</h2></div>
+        <div className={s.slots}>
+          {[0, 1].map(i => <div className={s.slot} key={i}>
+            {shown[i] ? <TeamLogo team={shown[i]} brands={teamBrands} size={30} /> : null}
+            <b className={shown[i] ? undefined : s.gray}>{shown[i] ? name(shown[i]) : i === 0 ? 'First team' : 'Second team'}</b>
+          </div>)}
+        </div>
+        {button}{notice}
+      </div></aside>
     </div>
-    <div className={s.eliteActions}>
-      <p aria-live="polite"><b>{shown.length} of 2 {locked ? 'saved' : 'selected'}</b>{shown.length ? `: ${names(shown)}` : ''}</p>
-      {locked && !uncertain ? <Link className={`${s.cta} ${s.ctaQuiet}`} href="/sweat">View picks</Link> : <span className={s.eliteSubmit} data-hint={showHint} tabIndex={showHint ? 0 : undefined} aria-describedby={showHint ? 'elite-submit-hint' : undefined}>
-        <button className={s.cta} type="button" disabled={disabled} onClick={() => void submit()}>
-          {busy ? 'Saving both picks…' : uncertain ? 'Retry both picks' : saved.length ? 'Save both picks' : 'Submit both picks'}
-        </button>
-        {showHint && <span className={s.eliteTip} id="elite-submit-hint" role="tooltip">{rule}</span>}
-      </span>}
+    <div className={s.dock}>
+      <span role="status">{error && message ? <small className={s.dockError} role="alert">{message}</small> : <small className={s.gray}>{busy ? 'Saving…' : message ? 'Both picks saved' : `${shown.length} of 2 ${locked ? 'saved' : 'picked'}`}</small>}
+        <b>{shown.map(name).join(', ') || 'No teams yet'}</b></span>
+      {button}
     </div>
-    {message && <p className={error ? s.alert : s.notice} role={error ? 'alert' : 'status'}>{message}</p>}
-  </>
+  </div>
 }

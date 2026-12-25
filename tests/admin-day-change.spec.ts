@@ -32,8 +32,8 @@ test('day-change routes refuse unauthenticated requests', async ({ request }) =>
 test('set active day shows a preview, requires a reason, runs once and is audited', async ({ page, request }) => {
   await admin(page)
   await page.goto('/admin')
-  await page.getByLabel('Day to activate').selectOption({ label: '2099-01-02' })
-  await page.getByRole('button', { name: 'Review change' }).click()
+  await page.getByLabel('Day to activate').selectOption({ label: 'Fri, Jan 2' })
+  await page.getByRole('button', { name: 'Go to this day' }).click()
   const preview = page.getByLabel('What will happen')
   await expect(preview).toContainText('From: 2099-01-01')
   await expect(preview).toContainText('To: 2099-01-02')
@@ -76,8 +76,8 @@ test('after lock without auto-assignment the change is refused; override with re
   expect(await rows(request, '/audit_log?event_type=eq.slate-activated')).toHaveLength(0)
 
   await page.goto('/admin')
-  await page.getByLabel('Day to activate').selectOption({ label: '2099-01-02' })
-  await page.getByRole('button', { name: 'Review change' }).click()
+  await page.getByLabel('Day to activate').selectOption({ label: 'Fri, Jan 2' })
+  await page.getByRole('button', { name: 'Go to this day' }).click()
   await expect(page.getByLabel('What will happen')).toContainText('not completed (day is locked)')
   await expect(page.getByRole('alert').filter({ hasText: 'Run Auto-Assign first' })).toBeVisible()
   await page.getByLabel('Reason (required)').fill('Admin decided to skip')
@@ -97,7 +97,7 @@ test('after lock without auto-assignment the change is refused; override with re
 test('advance shows a preview and needs a reason before it can run', async ({ page }) => {
   await admin(page)
   await page.goto('/admin')
-  await page.getByRole('button', { name: 'Review advance' }).click()
+  await page.getByRole('button', { name: 'Go to the next day' }).click()
   const preview = page.getByLabel('What will happen')
   await expect(preview).toContainText('From: 2099-01-01')
   await expect(preview).toContainText('To: 2099-01-02')

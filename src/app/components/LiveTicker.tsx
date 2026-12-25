@@ -227,7 +227,7 @@ export default function LiveTicker({ label, sandbox = false }: { label?: string 
             >
               {data.games.map((game) => (
                 <div className={s.tickerGame} key={`${copyIndex}-${game.id}`}>
-                  <span className={s.tickerStatus} data-state={game.state}>{status(game).toUpperCase()}</span>
+                  <span className={s.tickerStatus} data-state={game.state}>{status(game)}</span>
                   {(['away', 'home'] as const).map((side) => (
                     <span className={s.tickerTeam} data-result={result(game, side)} key={side}>
                       <TeamLogo team={side === 'away' ? game.awayTeam : game.homeTeam} src={side === 'away' ? game.awayLogo : game.homeLogo} size={18} />{' '}

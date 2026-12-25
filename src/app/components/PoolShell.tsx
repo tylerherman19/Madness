@@ -4,10 +4,9 @@ import { themeStyle } from '@/lib/poolTheme'
 import { isTestMode } from '@/lib/testMode'
 import SiteHeader from './SiteHeader'
 import LiveTicker from './LiveTicker'
-import TrustFooter from './TrustFooter'
 import s from './pp.module.css'
 
-// The frame every pool page shares: mode colors, header, score ticker, footer.
+// The frame every pool page shares: mode colors, header, score ticker.
 // The ticker reads team names from its own feed, so pages send none.
 export default async function PoolShell({
   mode,
@@ -38,7 +37,6 @@ export default async function PoolShell({
       <SiteHeader mode={mode} seasonYear={seasonYear} account={account} pick={pick} hideAction={hideAction} signupsClosed={signupsClosed} />
       <LiveTicker sandbox={sandbox} />
       <main id="main" className={`${s.main} ${widthClass}`}>{children}</main>
-      <TrustFooter />
     </div>
   )
 }

@@ -53,11 +53,10 @@ for (const size of [1000, 5000]) {
     const table = aliveTable(page)
     await expect(table).toBeVisible()
 
-    // Bounded DOM: one page of entries, not all of them (the fixture's own two players are included).
+    // Bounded DOM: the first four entries, not all of them.
     const initial = await bodyRows(page)
     console.log(`MEASURED size=${size} initial_alive_rows=${initial} total_dom_rows=${await page.locator('[role=row]').count()} dom_nodes=${await page.evaluate(() => document.getElementsByTagName('*').length)}`)
-    expect(initial).toBeLessThanOrEqual(100)
-    expect(initial).toBeGreaterThan(0)
+    expect(initial).toBe(4)
 
     // Table semantics, with a name, a full row count and per-row positions.
     await expect(table).toHaveAttribute('aria-rowcount', /^\d+$/)
@@ -81,20 +80,20 @@ for (const size of [1000, 5000]) {
     const found = table.getByRole('row').filter({ hasText: 'Zelda Findable' })
     await expect(found).toHaveAttribute('aria-rowindex', '2')
     await page.getByLabel('Find an entry').fill('')
-    expect(await bodyRows(page)).toBeLessThanOrEqual(100)
+    expect(await bodyRows(page)).toBe(4)
 
     // "Show more" adds a page, keeps focus in the list and keeps rows in order.
     const more = page.getByRole('button', { name: /Show \d+ more alive entries/ })
     await more.focus()
     await page.keyboard.press('Enter')
     expect(await bodyRows(page)).toBeGreaterThan(100)
-    expect(await bodyRows(page)).toBeLessThanOrEqual(200)
-    await expect(table.locator(':focus')).toHaveAttribute('aria-rowindex', '102')
+    expect(await bodyRows(page)).toBeLessThanOrEqual(104)
+    await expect(table.locator(':focus')).toHaveAttribute('aria-rowindex', '6')
     const indexes = await table.locator('[role=row][aria-rowindex]').evaluateAll((rows) => rows.map((r) => Number(r.getAttribute('aria-rowindex'))))
     expect(indexes).toEqual(indexes.map((_, i) => i + 1))
 
     // Sorting and the eliminated list use the same window.
-    await expect(page.getByRole('table', { name: 'Eliminated entries' }).locator('[role=row][aria-rowindex]')).toHaveCount(51)
+    await expect(page.getByRole('table', { name: 'Eliminated entries' }).locator('[role=row][aria-rowindex]')).toHaveCount(5)
     await page.getByRole('tab', { name: 'By team' }).click()
     expect(await bodyRows(page)).toBeLessThanOrEqual(110)
 
@@ -113,7 +112,7 @@ test('a search with no match says so and announces zero results', async ({ page,
   await expect(page.getByRole('status').filter({ hasText: 'match' })).toContainText('0 of')
 })
 
-test('the signed-in viewer\'s own entry stays on screen in By team order even past the first page', async ({ page, request }) => {
+test('the signed-in viewer\'s own entry stays on screen in By team order after a huge group', async ({ page, request }) => {
   await seedEntries(request, 1200)
   const login = await page.context().request.post('/api/auth/login', { data: { email: 'player+test@example.test', password: 'FixturePass123!' } })
   expect(login.ok()).toBeTruthy()
@@ -135,7 +134,9 @@ test('the signed-in viewer\'s own entry stays on screen in By team order even pa
   const table = aliveTable(page)
   const row = table.getByRole('row').filter({ hasText: /^You/ })
   await expect(row).toHaveCount(1)
-  expect(Number(await row.getAttribute('aria-rowindex'))).toBeGreaterThan(100)
+  expect(await bodyRows(page)).toBe(10) // A's heading and first five names, then two one-person groups
+  await page.getByRole('button', { name: /^Show \d+ more with/ }).click()
+  await expect(row).toHaveCount(1)
   expect(await bodyRows(page)).toBeLessThanOrEqual(102) // 100 entries + group heading + pinned own row
 })
 

@@ -67,6 +67,7 @@ export default function AdminLoginPage() {
         </form>
         <Link href="/" className={styles.back}>Back to the pool</Link>
       </div>
+      <p className={styles.credit}>Photo: <a href="https://commons.wikimedia.org/wiki/File:Kohl_Center,_Madison,_WI_1-5-2012_262_(6791215446).jpg">Richard Hurd</a>, <a href="https://creativecommons.org/licenses/by/2.0/">CC BY 2.0</a>, cropped and darkened</p>
     </div>
   )
 }

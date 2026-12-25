@@ -24,7 +24,7 @@ import Link from 'next/link'
 import { brandsFor, type TeamBrandDirectory } from '@/lib/teamBrand'
 import { conferenceGroup } from '@/lib/teams'
 import { getCachedTeamConferences, getTeamBrandDirectory } from '@/lib/sharedData'
-import { dayDate, pickDayTitle, teamTag, teamTagName, weekdayShort } from '@/lib/poolTheme'
+import { longDate, dayDate, pickDayTitle, teamTag, teamTagName, weekdayShort } from '@/lib/poolTheme'
 import s from '../components/pp.module.css'
 
 // Everything the pick page needs, loaded in one place. Kept separate from the
@@ -47,7 +47,6 @@ type PickPageData =
       slateId: string
       savedPicks: SavedPick[]
       requiredPicks: number
-      sharedRound: boolean
       eliteEight: boolean
       serverNow: string
       locked: boolean
@@ -167,7 +166,7 @@ async function loadPickData(
       playerStatus: player.status,
       periodLabel: period?.label ?? `Slate ${slate.slate_number}`,
       dayLabel: `Day ${dayNumber}`,
-      dateLabel: elite ? "Mar 27–28" : dayDate(String(slate.slate_date)),
+      dateLabel: elite ? "Mar 27–28" : longDate(String(slate.slate_date)),
       titleLabel: pickDayTitle(period?.round ?? null, String(slate.slate_date), dayNumber),
       usedTeams,
       usedList,
@@ -175,7 +174,6 @@ async function loadPickData(
       slateId: slate.id,
       savedPicks,
       requiredPicks: sharedQuota ?? 1,
-      sharedRound: sharedQuota != null,
       eliteEight: elite !== null,
       locked,
       serverNow: now.toISOString(),
@@ -223,8 +221,8 @@ export default async function PickPage() {
   if (data.playerStatus === 'eliminated') {
     return shell(
       <>
-        <div className={s.kicker}>{data.dateLabel} · {data.titleLabel}</div>
         <h1 className={s.title}>Your entry is out</h1>
+        <p className={s.subtitle}>{data.dateLabel}</p>
         <p className={s.notice}>You can still follow the pool on the <Link href="/sweat">sweat board</Link> and <Link href="/#standings">standings</Link>.</p>
       </>
     )
@@ -244,7 +242,6 @@ export default async function PickPage() {
       usedList={data.usedList}
       savedPicks={data.savedPicks}
       requiredPicks={data.requiredPicks}
-      sharedRound={data.sharedRound}
       locked={data.locked}
       serverNow={data.serverNow}
       teamBrands={data.teamBrands}

@@ -2,7 +2,6 @@
 
 import { themeStyle } from '@/lib/poolTheme'
 import SiteHeader from './SiteHeader'
-import TrustFooter from './TrustFooter'
 import { usePoolMode, useRememberedMode } from './PoolMode'
 import s from './pp.module.css'
 
@@ -19,7 +18,6 @@ export default function InfoPage({ title, children }: { title: string; children:
         <h1 className={s.title}>{title}</h1>
         <div className={s.infoBody}>{children}</div>
       </main>
-      <TrustFooter />
     </div>
   )
 }

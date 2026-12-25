@@ -83,20 +83,19 @@ export default function SetActiveSlate({ slates }: { slates: SlateOption[] }) {
   }
 
   return (
-    <div className="rounded-xl border border-warning/40 bg-surface p-4 space-y-3">
-      <p className="text-sm font-semibold text-warning">Set Active Day</p>
+    <div className="space-y-3">
       <div className="flex flex-wrap items-center gap-3">
         <select
           value={selected}
           onChange={(e) => { setSelected(e.target.value); cancel() }}
           disabled={loading || Boolean(preview)}
           aria-label="Day to activate"
-          className="w-full sm:w-auto rounded-lg border border-line bg-surface px-3 py-2 text-sm text-ink"
+          className="w-full sm:w-auto rounded-lg border border-line bg-surface px-3 py-2 min-h-11 text-sm text-ink"
         >
-          <option value="">Select a day…</option>
+          <option value="">Or choose a day</option>
           {inactive.map((w) => (
             <option key={w.id} value={w.id}>
-              {w.slate_date}
+              {new Date(`${w.slate_date}T12:00:00`).toLocaleDateString('en-US', { weekday: 'short', month: 'short', day: 'numeric' })}
             </option>
           ))}
         </select>
@@ -104,9 +103,9 @@ export default function SetActiveSlate({ slates }: { slates: SlateOption[] }) {
           <button
             onClick={handleReview}
             disabled={!selected || loading}
-            className="rounded-lg border border-line-strong bg-surface px-4 py-2 text-sm font-semibold text-ink hover:bg-sunken disabled:opacity-50 transition-colors"
+            className="btn-secondary px-5"
           >
-            {loading ? 'Checking…' : 'Review change'}
+            {loading ? 'Checking…' : 'Go to this day'}
           </button>
         )}
       </div>

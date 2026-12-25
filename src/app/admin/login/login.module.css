@@ -2,6 +2,7 @@
    Colors, fonts, corners and controls come from the shared tokens
    (globals.css), so this screen matches the pool pages. */
 .page {
+  position: relative;
   display: flex;
   align-items: center;
   justify-content: center;
@@ -84,6 +85,17 @@
   font-weight: 600;
   color: var(--accent);
 }
+
+.credit {
+  position: absolute;
+  right: 16px;
+  bottom: 12px;
+  margin: 0;
+  font-size: 12px;
+  color: #fff;
+}
+
+.credit a { color: inherit; text-decoration: underline; text-underline-offset: 3px; }
 
 @media (max-width: 480px) {
   .card { padding: 24px 20px; }

@@ -77,20 +77,15 @@ export default function AdvanceSlateButton({ currentSlateDate }: Props) {
   }
 
   return (
-    <div className="rounded-xl border border-accent bg-surface p-4 space-y-3">
-      <p className="text-sm font-semibold text-accent-strong">Advance to Next Day</p>
-      <p className="text-xs text-muted">
-        {currentSlateDate
-          ? `Currently on ${currentSlateDate}`
-          : 'No active day yet — load a schedule first.'}
-      </p>
+    <div className="space-y-3">
+      {!currentSlateDate && <p className="text-sm text-muted">Load a schedule first.</p>}
       {!preview ? (
         <button
           onClick={handleReview}
           disabled={loading}
-          className="rounded-lg bg-accent px-4 py-2 text-sm font-semibold text-on-accent hover:bg-accent-strong disabled:opacity-50 transition-colors"
+          className="btn-secondary px-5"
         >
-          {loading ? 'Checking…' : 'Review advance'}
+          {loading ? 'Checking…' : 'Go to the next day'}
         </button>
       ) : (
         <div className="space-y-3">

@@ -1,4 +1,4 @@
-import { INITIAL_ROWS } from '@/lib/standingsList'
+import { FIRST_ROWS } from '@/lib/standingsList'
 import { Bone, SkeletonRegion, times } from './Skeleton'
 import pp from './pp.module.css'
 
@@ -220,26 +220,26 @@ export function StandingsTableSkeleton({ alive, out, showSeedTotal }: { alive: n
   const row = (key: number, eliminated: boolean) => (
     <div className={eliminated ? `${pp.stRow} ${pp.stOut}` : pp.stRow} key={key}>
       <span><Bone w="45%" h={15} /></span>
+      {eliminated && <span><Bone w={60} h={13} /></span>}
       <span><Bone w={90} h={13} /></span>
-      <span><Bone w={150} h={13} /></span>
     </div>
   )
   return (
     <SkeletonRegion label="Loading the standings">
       <div className={pp.toolbar}>
         <div className={pp.tabs} role="tablist" aria-label="Sort">{tabs.map((tab, i) => <button key={tab} type="button" role="tab" disabled aria-selected={i === 0} tabIndex={-1}>{tab}</button>)}</div>
-        <label className={pp.search}><span>Find an entry</span><input type="search" disabled placeholder="Name" tabIndex={-1} /></label>
+        <label className={pp.search}><span>Find an entry</span><input type="search" disabled placeholder="Find an entry" tabIndex={-1} /></label>
       </div>
       <section className={pp.stSection}>
-        <div className={pp.stHead}><b className={pp.green}>{alive}</b><span>still alive</span></div>
-        <div className={`${pp.stRow} ${pp.stLabels}`}><span>Entry</span><span>Status</span><span>Pick</span></div>
-        {times(Math.min(alive, INITIAL_ROWS), (i) => row(i, false))}
+        <div className={pp.stHead}><b>{alive}</b><span>still alive</span></div>
+        {times(Math.min(alive, FIRST_ROWS), (i) => row(i, false))}
+        {alive > FIRST_ROWS && <div className={pp.showMore} />}
       </section>
       {out > 0 && (
         <section className={pp.stSection}>
-          <div className={pp.stHead}><b className={pp.red}>{out}</b><span>eliminated</span></div>
-          <div className={`${pp.stRow} ${pp.stLabels}`}><span>Entry</span><span>Out</span><span>Losing pick</span></div>
-          {times(Math.min(out, INITIAL_ROWS), (i) => row(i, true))}
+          <div className={pp.stHead}><b>{out}</b><span>eliminated</span></div>
+          {times(Math.min(out, FIRST_ROWS), (i) => row(i, true))}
+          {out > FIRST_ROWS && <div className={pp.showMore} />}
         </section>
       )}
     </SkeletonRegion>

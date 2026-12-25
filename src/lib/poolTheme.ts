@@ -119,6 +119,17 @@ export function pickDayTitle(round: string | null | undefined, date: string, day
   return `${weekdayLong(date)} slate, Day ${dayNumber}`
 }
 
+// "Day 9", or "Elite Eight, Day 10" in the tournament.
+export function dayTitle(round: string | null | undefined, dayNumber: number): string {
+  const title = roundTitle(round)
+  return title ? `${title}, Day ${dayNumber}` : `Day ${dayNumber}`
+}
+
+// "Saturday, December 26"
+export function longDate(date: string): string {
+  return noon(date).toLocaleDateString('en-US', { weekday: 'long', month: 'long', day: 'numeric' })
+}
+
 // The number shown next to a team: its bracket seed in the tournament, its AP
 // poll position (top 25 only) the rest of the year. Both arrive in the same
 // stored seed column.
