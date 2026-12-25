@@ -1,11 +1,11 @@
 import { pageMetadata } from '@/lib/site'
 import SweatBoard, { type MySweatPick } from './SweatBoard'
+import FreshCopy from '@/app/components/FreshCopy'
 import PoolShell from '@/app/components/PoolShell'
 import { getContestCore } from '@/lib/dashboard'
 import { getPoolConfig } from '@/lib/pool'
-import { getSession } from '@/lib/session'
 import { getDb, isTestMode } from '@/lib/testMode'
-import { loadMyPicks } from '@/lib/myEntry'
+import { loadViewer } from '@/lib/myEntry'
 import type { Game } from '@/types'
 import { brandsFor } from '@/lib/teamBrand'
 import { dayTitle, longDate, weekdayLong } from '@/lib/poolTheme'
@@ -17,7 +17,7 @@ export const dynamic = 'force-dynamic'
 export const metadata = pageMetadata('Sweat Board', 'Follow every pick in the Pick and Pray survivor pool as the games are played.', '/sweat', true)
 
 export default async function SweatPage() {
-  const [data, session, sandbox] = await Promise.all([getContestCore(), getSession(), isTestMode()])
+  const [data, { session, picks }, sandbox] = await Promise.all([getContestCore(), loadViewer(), isTestMode()])
   const pool = data?.pool ?? (await getPoolConfig())
   const mode = pool.competition_mode
   const period = data?.currentPeriod ?? null
@@ -28,7 +28,7 @@ export default async function SweatPage() {
   // today's board, so those picks carry their day and result with them.
   let myPicks: MySweatPick[] | null = null
   if (session) {
-    const mine = (await loadMyPicks(session.player_id)).filter((pick) => data?.pickDays.includes(pick.slateId))
+    const mine = picks.filter((pick) => data?.pickDays.includes(pick.slateId))
     const elsewhere = mine.filter((pick) => pick.slateId !== data?.slate?.id)
     const { data: otherGames } = elsewhere.length
       ? await (await getDb()).from('games').select('slate_id, home_team, away_team, result').in('slate_id', [...new Set(elsewhere.map((pick) => pick.slateId))])
@@ -53,6 +53,7 @@ export default async function SweatPage() {
 
   return (
     <PoolShell mode={mode} seasonYear={pool.season_year} account={session?.full_name ?? null}>
+      {session && <FreshCopy builtAt={new Date().toISOString()} />}
       <SweatBoard
         teamBrands={brands}
         myPicks={myPicks}

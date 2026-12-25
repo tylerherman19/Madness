@@ -1,14 +1,12 @@
 import { Suspense } from 'react'
-import Link from 'next/link'
 import { pageMetadata } from '@/lib/site'
 import { getContestCore, getContestStandings, type ContestCore } from '@/lib/dashboard'
 import { haveSignupsClosedCached } from '@/lib/season'
-import { getSession } from '@/lib/session'
 import { getPoolConfig } from '@/lib/pool'
 import { getEffectiveNow } from '@/lib/testMode'
 import { getContestRefreshProps } from '@/lib/contestUpdate'
 import { slateDeadline } from '@/lib/deadline'
-import { loadMyPicks, type MyPick } from '@/lib/myEntry'
+import { loadViewer, type MyPick } from '@/lib/myEntry'
 import { buildTimeline } from '@/lib/timeline'
 import { brandFor } from '@/lib/teamBrand'
 import { capabilitiesFor, sharedRoundPickQuota } from '@/lib/competition'
@@ -17,6 +15,7 @@ import PoolShell from '../components/PoolShell'
 import ContestRefresh from '../components/ContestRefresh'
 import LockCountdown from '../components/LockCountdown'
 import LocalTime from '../components/LocalTime'
+import Link from '../components/PoolLink'
 import TeamLogo from '../components/TeamLogo'
 import StandingsTable from '../components/StandingsTable'
 import { StandingsTableSkeleton } from '../components/PageSkeletons'
@@ -34,14 +33,12 @@ export const dynamic = 'force-dynamic'
 export const metadata = pageMetadata('Today', 'Today in the Pick and Pray college basketball survivor pool.', '/', true)
 
 export default async function Today() {
-  // Your own picks are read as soon as the session is known, alongside the
-  // pool's data rather than after it.
-  const sessionRead = getSession()
-  const [data, closed, session, allMyPicks, refreshProps] = await Promise.all([
+  // Your own picks are read alongside the session check and the pool's data
+  // rather than after them.
+  const [data, closed, { session, picks: allMyPicks }, refreshProps] = await Promise.all([
     getContestCore(),
     haveSignupsClosedCached(),
-    sessionRead,
-    sessionRead.then((current) => (current ? loadMyPicks(current.player_id) : [])),
+    loadViewer(),
     getContestRefreshProps('board'),
   ])
   // The standings are built from shared entries kept in memory, so they are
@@ -164,7 +161,7 @@ export default async function Today() {
           </div>
         )}
         {session
-          ? action && <Link className={s.cta} href={action.href}>{action.label}</Link>
+          ? action && <Link className={s.cta} href={action.href} ahead={action.href === '/pick' ? 1_000 : undefined}>{action.label}</Link>
           : <Link className={s.cta} href={closed ? '/login' : '/signup'}>{closed ? 'Log in' : 'Join pool'}</Link>}
       </section>
 
@@ -177,7 +174,7 @@ export default async function Today() {
         ) : data ? (
           // Everything above is built from today's data; the table may need the
           // season's finished days, so it can stream in behind a same-size placeholder.
-          <Suspense fallback={<StandingsTableSkeleton alive={alive} out={total - alive} showSeedTotal={standingsProps.showSeedTotal} />}>
+          <Suspense fallback={<StandingsTableSkeleton alive={alive} out={total - alive} showSeedTotal={standingsProps.showSeedTotal} picksIn={standingsProps.picksIn} />}>
             <TodayStandings core={data} meId={session?.player_id} myTeams={todayPicks.map((p) => p.team)} {...standingsProps} />
           </Suspense>
         ) : (

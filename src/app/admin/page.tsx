@@ -30,6 +30,7 @@ export default async function AdminDashboard() {
     signupAnchor,
     now,
     pool,
+    { data: completion, error: completionError },
   ] = await Promise.all([
     supabase.from('slates').select('*').eq('is_active', true).single(),
     allRows(supabase.from('players').select('id, full_name, email, status, paid')),
@@ -38,9 +39,8 @@ export default async function AdminDashboard() {
     getSignupCutoff(),
     getEffectiveNow(),
     getPoolConfig(supabase),
+    supabase.rpc('contest_counts'),
   ])
-
-  const {data:completion,error:completionError}=await supabase.rpc('contest_counts')
 
   // Surfaced so the signup gate is inspectable rather than inferred — this is
   // the exact value haveSignupsClosed() compares against.

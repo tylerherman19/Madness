@@ -9,7 +9,9 @@ import { countdownOffsetMs } from '@/lib/clockOffset'
 // countdown runs on server time, so a phone whose clock is wrong still shows
 // the real time left.
 export default function LockCountdown({ deadline, serverNow, className, soonClassName }: { deadline: string; serverNow?: string; className?: string; soonClassName?: string }) {
-  const [left, setLeft] = useState<number | null>(null)
+  // With the server's clock the first paint already shows the time left; the
+  // server and the browser work it out from the same two values.
+  const [left, setLeft] = useState<number | null>(serverNow ? Math.max(0, new Date(deadline).getTime() - new Date(serverNow).getTime()) : null)
   useEffect(() => {
     const offset = countdownOffsetMs(serverNow, Date.now())
     const tick = () => setLeft(Math.max(0, new Date(deadline).getTime() - (Date.now() + offset)))

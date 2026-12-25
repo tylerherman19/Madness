@@ -2,93 +2,118 @@
 
 import { themeStyle } from '@/lib/poolTheme'
 import SiteHeader from './SiteHeader'
-import { TickerSkeleton } from './PageSkeletons'
+import { CarriedTicker } from './LiveTicker'
+import { StandingsTableSkeleton } from './PageSkeletons'
 import { useRememberedMode } from './PoolMode'
-import { Bone, SkeletonRegion, times } from './Skeleton'
+import { Bone, Line, SkeletonRegion, times } from './Skeleton'
+import { useViewer } from './useViewer'
 import s from './pp.module.css'
 
-type Variant = 'today' | 'pick' | 'sweat' | 'standings' | 'rules' | 'schedule' | 'list' | 'page'
+type Variant = 'today' | 'pick' | 'sweat' | 'schedule' | 'grid' | 'page'
 
-// Loading screens for the pool pages. Same frame and proportions as the real
-// pages, in the last mode the visitor saw, so nothing jumps or changes color
-// when the data arrives.
+// Loading screens for the pool pages. Each uses its page's own classes and any
+// words that never change (the title, the section names), in the last mode the
+// visitor saw, so the page fills in where it stands instead of jumping.
 export default function PoolLoading({ variant = 'page' }: { variant?: Variant }) {
   const { mode } = useRememberedMode()
+  const Body = BODIES[variant]
   return (
     <div className={s.shell} style={themeStyle(mode)}>
-      <SiteHeader />
-      {variant !== 'page' && <TickerSkeleton />}
-      <main id="main" className={s.main}>
-        <SkeletonRegion label="Loading">
-          <Bone w={260} h={46} style={{ display: 'block', maxWidth: '100%' }} />
-          <Bone w={200} h={14} style={{ display: 'block', marginTop: 10 }} />
-          {variant === 'today' && <TodayBody />}
-          {variant === 'pick' && <PickBody />}
-          {variant === 'sweat' && <SweatBody />}
-          {variant === 'standings' && <ListBody rows={14} />}
-          {variant === 'rules' && <ListBody rows={8} />}
-          {variant === 'schedule' && <GameCards count={6} />}
-          {variant === 'list' && <ListBody rows={10} />}
-          {variant === 'page' && <ListBody rows={6} />}
-        </SkeletonRegion>
-      </main>
+      {/* These pages carry their own action, so the header shows none. */}
+      <SiteHeader hideAction={variant === 'today' || variant === 'pick' || variant === 'page'} />
+      {variant !== 'page' && <CarriedTicker />}
+      <main id="main" className={`${s.main} ${variant === 'page' ? s.mainNarrow : ''}`}><Body /></main>
     </div>
   )
 }
 
-function DarkBand({ height }: { height: number }) {
-  return <div className={s.loadBand} style={{ height }} />
-}
-
-function GameCards({ count }: { count: number }) {
-  return (
-    <div className={`${s.pickGrid} ${s.gameGrid}`}>
-      {times(count, (i) => (
-        <div className={s.pickGame} key={i}>
-          <Bone w={120} h={12} />
-          <Bone w="70%" h={18} style={{ display: 'block', marginTop: 14 }} />
-          <Bone w="60%" h={18} style={{ display: 'block', margin: '14px 0 6px' }} />
-        </div>
-      ))}
-    </div>
-  )
-}
-
-function Aside() {
-  return (
-    <aside className={s.aside}>
-      <div className={s.loadHead} style={{ borderBottom: 0 }}><Bone w={130} h={24} /></div>
-      <div className={s.card}><Bone w={80} h={12} /><Bone w={160} h={30} style={{ display: 'block', marginTop: 8 }} /></div>
-      <div className={s.loadBand} style={{ height: 50, marginTop: 12, opacity: .35 }} />
-    </aside>
-  )
-}
+const BODIES: Record<Variant, () => React.ReactNode> = { today: TodayBody, pick: PickBody, sweat: SweatBody, schedule: ScheduleBody, grid: GridBody, page: FormBody }
 
 function TodayBody() {
+  const viewer = useViewer()
+  // Signed out, the panel has one line and a button. Unknown looks signed in.
+  const signedOut = viewer?.name === null
   return (
-    <>
-      <div style={{ marginTop: 22 }}><DarkBand height={118} /></div>
-      <div style={{ marginTop: 28 }}><Bone w="100%" h={120} /></div>
-      <ListBody rows={4} />
-    </>
+    <SkeletonRegion label="Loading the pool">
+      <div className={s.title}><Line w={220} /></div>
+      <div className={s.subtitle}><Line w={170} /></div>
+      <div className={s.hero}>
+        {!signedOut && <div className={s.heroAlive}><b className={s.bigNum}><Line w={64} /></b><span className={s.bigSub}><Line w={84} /></span></div>}
+        <div className={s.heroMain}><b className={s.heroTeam}><Line w={150} /></b></div>
+        <div className={s.heroLock}>
+          <small className={s.heroNote}><Line w={110} /></small>
+          <span className={s.heroClock}><Line w={110} /></span>
+        </div>
+        <span className={`skeleton ${s.cta}`} />
+      </div>
+      <div className={s.timeline}>
+        <div className={s.timelineHead}><h2>Entries left after each day</h2></div>
+        <div className={s.tlBars} style={SIX}>{times(6, (i) => <div className={s.tlCol} data-state="done" key={i}><span className={s.tlBar} style={{ '--r': .9 - i * .1 } as React.CSSProperties} /></div>)}</div>
+        <div className={s.tlLabels} style={SIX}>{times(6, (i) => <div className={s.tlLabel} key={i}><Line w="60%" /><small><Line w="50%" /></small></div>)}</div>
+      </div>
+      <div className={s.homeSection}>
+        <div className={s.sectionHead}><h2>Standings</h2></div>
+        <StandingsTableSkeleton />
+      </div>
+    </SkeletonRegion>
   )
 }
+const SIX = { gridTemplateColumns: 'repeat(6, minmax(0, 1fr))' }
 
 function PickBody() {
   return (
-    <div className={s.split} style={{ marginTop: 40 }}>
-      <section>
-        <div className={s.pickGrid}>
-          {times(8, (i) => (
-            <div className={s.pickGame} key={i}>
-              <Bone w={120} h={12} />
-              <Bone w="70%" h={18} style={{ display: 'block', margin: '16px 0 0 34px' }} />
-              <Bone w="60%" h={18} style={{ display: 'block', margin: '24px 0 6px 34px' }} />
-            </div>
-          ))}
+    <SkeletonRegion label="Loading your pick">
+      <div className={s.withDock}>
+        <div className={s.pickHeader}>
+          <div>
+            <div className={s.title}>Choose a team</div>
+            <div className={s.subtitle}><Line w={190} /></div>
+          </div>
+          <div className={s.lockBox}><span><Line w={120} /></span><span className={s.lockClock}><Line w={90} /></span></div>
         </div>
-      </section>
-      <Aside />
+        <div className={s.mobileLock}><span><Line w={130} /></span><b><Line w={90} /></b></div>
+        <div className={s.split} style={{ marginTop: 24 }}>
+          <div className={s.pickGrid}>
+            {times(8, (i) => (
+              <div className={s.pickGame} key={i}>
+                <div className={s.pickMeta}><b><Line w={64} /></b></div>
+                {times(2, (j) => (
+                  <div className={s.teamBtn} key={j}><span className={s.teamTag} /><Bone w={26} h={26} round /><span className={s.teamName}><Line w={`${44 + ((i * 11 + j * 17) % 28)}%`} /></span></div>
+                ))}
+              </div>
+            ))}
+          </div>
+          <div className={s.aside}>
+            <div className={s.pickPanel}>
+              <div className={s.asideHead}><h2>Your pick</h2></div>
+              <div className={s.pickCard}><div className={s.cardTeamRow}><div className={s.cardTeam}><Line w={160} /></div></div></div>
+              <button type="button" className={s.cta} disabled>Submit pick</button>
+            </div>
+            <div className={s.sub}>
+              <h3>Teams you’ve used</h3>
+              {times(4, (i) => <div className={s.usedRow} key={i}><span className={s.teamLine}><Bone w={18} h={18} round /><Line w={90} /></span><Line w={72} /></div>)}
+            </div>
+          </div>
+        </div>
+        <div className={s.dock}><span><b><Line w={150} /></b></span></div>
+      </div>
+    </SkeletonRegion>
+  )
+}
+
+function GameCards({ count, className = '' }: { count: number; className?: string }) {
+  return (
+    <div className={`${s.pickGrid} ${s.gameGrid}`}>
+      {times(count, (i) => (
+        <div className={`${s.pickGame} ${className}`} key={i}>
+          <div className={s.pickMeta}><b><Line w={56} /></b></div>
+          <div>
+            {times(2, (j) => (
+              <div className={s.scoreLine} key={j}><Bone w={26} h={26} round /><span className={s.teamName}><Line w={90 + ((i * 23 + j * 31) % 60)} /></span></div>
+            ))}
+          </div>
+        </div>
+      ))}
     </div>
   )
 }
@@ -96,22 +121,14 @@ function PickBody() {
 function SweatBody() {
   return (
     <>
-      <div style={{ marginTop: 22 }}><DarkBand height={118} /></div>
-      <div className={s.poolSweat}><div className={s.loadHead}><Bone w={140} h={24} /></div></div>
-      <Bone w="100%" h={44} style={{ display: 'block', margin: '10px 0' }} />
-      <GameCards count={6} />
+      <div className={s.sweatHead}>
+        <div>
+          <h1 className={s.title}>Sweat board</h1>
+          <div className={s.subtitle}><Line w={190} /></div>
+        </div>
+      </div>
+      <SweatBoardSkeleton />
     </>
-  )
-}
-
-function ListBody({ rows }: { rows: number }) {
-  return (
-    <div style={{ marginTop: 28 }}>
-      <div className={s.loadHead}><Bone w={140} h={24} /></div>
-      {times(rows, (i) => (
-        <div className={s.loadRow} key={i}><Bone w="40%" h={16} /><Bone w={90} h={14} /><Bone w={140} h={14} /></div>
-      ))}
-    </div>
   )
 }
 
@@ -119,7 +136,79 @@ function ListBody({ rows }: { rows: number }) {
 export function SweatBoardSkeleton() {
   return (
     <SkeletonRegion label="Loading the sweat board">
-      <SweatBody />
+      <div className={s.youBar}>
+        <div className={s.youMain}>
+          <div>
+            <div className={s.cellLabel}><Line w={64} /></div>
+            <div className={s.youTeam}><Line w={150} /></div>
+            <div className={s.youLine}><Line w={170} /></div>
+          </div>
+        </div>
+      </div>
+      <div className={s.poolSweat}>
+        <div className={s.poolHead}><h2>Pool sweat</h2></div>
+        <ul className={s.sumGrid}>
+          {['Won', 'Leading', 'Trailing', 'To play', 'Lost'].map((label) => <li key={label}><span className={s.sumNum}><Line w={22} /></span><span className={s.sumLabel}>{label}</span></li>)}
+        </ul>
+      </div>
+      <GameCards count={6} />
+    </SkeletonRegion>
+  )
+}
+
+function ScheduleBody() {
+  return (
+    <>
+      <h1 className={s.title}>Schedule</h1>
+      <SkeletonRegion label="Loading the schedule">
+        <div className={s.toolbar}>
+          <div className={`${s.tabs} ${s.dayTabs}`}>{times(7, (i) => <button type="button" disabled tabIndex={-1} key={i}><Line w={46} /></button>)}</div>
+          <label className={s.search}><input type="search" disabled placeholder="Find a team" tabIndex={-1} /></label>
+        </div>
+        <div style={{ marginTop: 24 }}>
+          <div className={s.sectionHead}><h2><Line w={120} /></h2></div>
+          <GameCards count={12} className={s.schedGame} />
+        </div>
+      </SkeletonRegion>
+    </>
+  )
+}
+
+function GridBody() {
+  return (
+    <>
+      <div className={s.pickHeader}>
+        <div><h1 className={s.title}>Pick grid</h1></div>
+        <a href="/api/grid/export" className={`${s.cta} ${s.ctaQuiet}`} style={{ width: 'auto', padding: '0 20px', height: 44 }}>Export to Excel</a>
+      </div>
+      <SkeletonRegion label="Loading the pick grid">
+        <div className={s.gridTools} />
+        <div className={s.gridFrame}>
+          <div className={s.gridWrap} style={{ overflow: 'hidden' }}>
+            <table className={s.gridTable}>
+              <thead><tr><th>Entry</th>{times(8, (i) => <th key={i}><Line w={38} /><small><Line w={38} /></small></th>)}</tr></thead>
+              <tbody>
+                {times(14, (r) => <tr key={r}><th><Line w={`${56 + ((r * 13) % 30)}%`} /></th>{times(8, (i) => <td key={i}><span className={s.teamLine}><Bone w={18} h={18} round /><Line w={30} /></span></td>)}</tr>)}
+              </tbody>
+            </table>
+          </div>
+        </div>
+      </SkeletonRegion>
+    </>
+  )
+}
+
+// Sign-in, sign-up and the other one-form pages.
+function FormBody() {
+  return (
+    <SkeletonRegion label="Loading" className={s.authForm}>
+      <div className={s.title}><Line w={170} /></div>
+      <div className={s.authBody}>
+        <div className="space-y-5">
+          {times(2, (i) => <div key={i}><div className="mb-2 text-sm"><Line w={70} /></div><Bone h={44} /></div>)}
+          <Bone h={48} />
+        </div>
+      </div>
     </SkeletonRegion>
   )
 }

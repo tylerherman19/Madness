@@ -11,7 +11,7 @@ import {
   parseRound, resultOf, scheduledEventSides, seedOf, type EspnEvent,
 } from './espn'
 import { syncSlateFromEspn } from './espnSync'
-import { loadGamesForSlates } from './seasonData'
+import { loadAll, loadGamesForSlates } from './seasonData'
 import { isTestMode } from './testMode'
 import { ambiguousAbbreviations } from './teams'
 
@@ -105,7 +105,7 @@ function storedOrientation(game: Game, event: EspnEvent): Game['result'] {
 export async function loadPickWindow(
   db: SupabaseClient,
   playerId: string,
-  pool: PoolConfig,
+  poolRead: PoolConfig | Promise<PoolConfig>,
   now: Date,
   allowEarly = true,
   // The unstored next day this request is about to save a pick on (POST only).
@@ -121,23 +121,21 @@ export async function loadPickWindow(
   // result is synced (can_pick_early), so saving must wait (REL-03).
   resultPending?: boolean
 }> {
-  const { data: activeSlate, error: activeError } = await db.from('slates').select('*').eq('is_active', true).maybeSingle()
-  if (activeError) throw activeError
-  if (!activeSlate || pool.status === 'completed') return { activeSlate: null, pickSlate: null, seasonSlates: [], games: [], picks: [] }
-
   const readPicks=db.from('picks')
   const playerPickQuery=tournamentReliabilityEnabled()
     ? readPicks.select('id, team, slate_id, auto_assigned, loss_excused, updated_at, version').eq('player_id',playerId)
     : readPicks.select('id, team, slate_id, auto_assigned, loss_excused, updated_at').eq('player_id',playerId)
-  const [slatesRes, picksRes] = await Promise.all([
-    db.from('slates').select('*').eq('season_year', activeSlate.season_year),
-    playerPickQuery,
-  ])
-  if (slatesRes.error) throw slatesRes.error
+  // Every day on record is a small read, and holds both the active day and
+  // its season, so nothing here waits for the active day to be looked up first.
+  const [pool, allSlates, picksRes] = await Promise.all([poolRead, loadAll<Slate>(db, 'slates', '*'), playerPickQuery])
+  const active = allSlates.filter((slate) => slate.is_active)
+  if (active.length > 1) throw new Error('More than one pick day is active')
+  const activeSlate = active[0] ?? null
+  if (!activeSlate || pool.status === 'completed') return { activeSlate: null, pickSlate: null, seasonSlates: [], games: [], picks: [] }
   if (picksRes.error) throw picksRes.error
-  const slates = slatesRes.data
+  const slates = allSlates.filter((slate) => slate.season_year === activeSlate.season_year)
   const picks = picksRes.data
-  let seasonSlates = ((slates ?? []) as Slate[]).filter(slate => (!pool.starts_on || slate.slate_date >= pool.starts_on) && (!isMarch2027(pool) || Boolean(MARCH_2027_DAYS[slate.slate_date])))
+  let seasonSlates = slates.filter(slate => (!pool.starts_on || slate.slate_date >= pool.starts_on) && (!isMarch2027(pool) || Boolean(MARCH_2027_DAYS[slate.slate_date])))
   const playerPicks = (picks ?? []) as PlayerPick[]
   let games = await loadGamesForSlates(db, seasonSlates.map((slate) => slate.id))
   const activeGames = games.filter((game) => game.slate_id === activeSlate.id)

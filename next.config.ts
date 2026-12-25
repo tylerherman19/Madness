@@ -25,6 +25,12 @@ const securityHeaders = [
 
 const nextConfig: NextConfig = {
   poweredByHeader: false,
+  // Going back to a page seen in the last 30 seconds shows it at once. Saving a
+  // pick or logging in or out clears these copies (router.refresh). Pages
+  // fetched ahead of the click are kept longer (Next's 5 minutes), so every
+  // page also replaces an old copy as soon as it is shown: see FreshCopy for
+  // the visitor's own picks and ContestRefresh for the contest.
+  experimental: { staleTimes: { dynamic: 30 } },
   async headers() { return [{ source: '/(.*)', headers: securityHeaders }] },
 }
 export default nextConfig

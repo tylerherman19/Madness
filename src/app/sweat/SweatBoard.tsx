@@ -1,12 +1,11 @@
 'use client'
 
-import { useEffect, useMemo, useState } from 'react'
-import type { SweatGame, SweatResponse } from '@/app/api/sweat/route'
+import { useMemo, useState } from 'react'
+import type { SweatGame } from '@/app/api/sweat/route'
 import { formatClock } from '@/lib/deadline'
 import { useViewerTimeZone } from '@/app/components/LocalTime'
-import { nextPollMs } from '@/lib/livePolling'
-import { fetchPollValue, pollWhileVisible } from '@/lib/visiblePolling'
 import { SweatBoardSkeleton } from '@/app/components/PoolLoading'
+import { useSweatFeed } from '@/app/components/useSweatFeed'
 import TeamLogo from '@/app/components/TeamLogo'
 import type { TeamBrandDirectory } from '@/lib/teamBrand'
 import s from '@/app/components/pp.module.css'
@@ -19,7 +18,6 @@ export interface MySweatPick {
   otherDay?: { day: string; result: 'won' | 'lost' | 'pending' }
 }
 
-const sweatUrl = (sandbox: boolean) => (sandbox ? '/api/sweat?sandbox=1' : '/api/sweat')
 type Standing = 'safe' | 'lead' | 'trail' | 'wait' | 'out'
 
 // Each count's color comes from the stylesheet (data-k); the label always
@@ -58,24 +56,10 @@ export default function SweatBoard({
   sandbox?: boolean
   kicker: string
 }) {
-  const [data, setData] = useState<SweatResponse | null>(null)
-  const [updated, setUpdated] = useState<Date | null>(null)
-  const [error, setError] = useState(false)
-  const [retry, setRetry] = useState(0)
+  const { data, at, failed: error, retry } = useSweatFeed(sandbox)
+  const updated = at === null ? null : new Date(at)
   const [open, setOpen] = useState<Record<string, boolean>>({})
   const [showOthers, setShowOthers] = useState(false)
-
-  useEffect(() => pollWhileVisible({
-    load: (signal) => fetchPollValue<SweatResponse>(sweatUrl(sandbox), signal),
-    onValue: (body) => { setData(body); setUpdated(new Date()); setError(false) },
-    onError: () => setError(true),
-    delay: (body) => {
-      const schedule = body.games.map((game) => ({
-        state: game.state, kickoff: game.kickoff, timeTbd: game.statusText.toLowerCase().includes('tbd'),
-      }))
-      return nextPollMs(schedule, body.hasLiveGames)
-    },
-  }), [retry, sandbox])
 
   // The feed sends the brands for every game it shows; the page's own set
   // covers the first paint.
@@ -198,7 +182,7 @@ export default function SweatBoard({
       {error && (
         <p role="alert" className={s.notice}>
           {data ? 'Updates are unavailable. Showing the last scores received.' : 'Could not load the sweat board.'}{' '}
-          <button type="button" className={s.linkButton} onClick={() => setRetry(retry + 1)}>Try again</button>
+          <button type="button" className={s.linkButton} onClick={retry}>Try again</button>
         </p>
       )}
       {!data && !error && <SweatBoardSkeleton />}

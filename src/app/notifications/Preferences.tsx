@@ -1,9 +1,11 @@
 'use client'
 
 import { useState } from 'react'
+import { useRouter } from 'next/navigation'
 import s from '@/app/components/pp.module.css'
 
 export default function Preferences({ enabled }: { enabled: boolean }) {
+  const router = useRouter()
   const [checked, setChecked] = useState(enabled)
   const [busy, setBusy] = useState(false)
   const [message, setMessage] = useState('')
@@ -13,6 +15,7 @@ export default function Preferences({ enabled }: { enabled: boolean }) {
     try {
       const response = await fetch('/api/notifications', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ enabled: checked }) })
       setMessage(response.ok ? 'Saved.' : 'Could not save. Try again.')
+      if (response.ok) router.refresh() // drops the copy of this page kept in the browser
     } catch { setMessage('Could not save. Check your connection and try again.') } finally { setBusy(false) }
   }
   return (

@@ -304,7 +304,10 @@ function pickWindowHarness(events: Record<string, unknown[]>, { failedNext = fal
       stored.slates.push(nextSlate); stored.games.push(nextRow)
       return { ok: true, slateId: 'next' }
     } },
-    './seasonData': { loadGamesForSlates: async (_db: unknown, ids: string[]) => stored.games.filter((game) => ids.includes(game.slate_id as string)) },
+    './seasonData': {
+      loadAll: async () => stored.slates,
+      loadGamesForSlates: async (_db: unknown, ids: string[]) => stored.games.filter((game) => ids.includes(game.slate_id as string)),
+    },
     './testMode': { isTestMode: async () => false },
     './teams': teams,
   }) as { loadPickWindow: (db: unknown, player: string, pool: unknown, now: Date, allowEarly?: boolean, storeDate?: string | null) => Promise<{ pickSlate: { id: string } | null; games: { slate_id: string; home_team: string }[] }> }

@@ -1,6 +1,6 @@
 import { pageMetadata } from '@/lib/site'
 import { redirect } from 'next/navigation'
-import { getSession } from '@/lib/session'
+import { getSession, getUnverifiedPlayerId } from '@/lib/session'
 import { getDb, getEffectiveNow } from '@/lib/testMode'
 import { getContestRefreshProps } from '@/lib/contestUpdate'
 import { getPoolConfig } from '@/lib/pool'
@@ -56,21 +56,22 @@ type PickPageData =
 
 async function loadPickData(
   playerId: string,
-  pool: PoolConfig
+  poolRead: Promise<PoolConfig>
 ): Promise<PickPageData> {
-  const mode = pool.competition_mode
-  const pickFrequency = pool.pick_frequency
-  const caps = capabilitiesFor(mode)
   try {
     const supabase = await getDb()
     const now = await getEffectiveNow()
     // Independent reads, made together.
-    const [{ data: player }, window, teamBrands, conferences] = await Promise.all([
+    const [{ data: player }, window, teamBrands, conferences, pool] = await Promise.all([
       supabase.from('players').select('id, full_name, status, paid').eq('id', playerId).single(),
-      loadPickWindow(supabase, playerId, pool, now),
+      loadPickWindow(supabase, playerId, poolRead, now),
       getTeamBrandDirectory(),
-      caps.showRegions ? Promise.resolve({} as Record<string, string>) : getCachedTeamConferences(supabase),
+      poolRead.then((pool) => capabilitiesFor(pool.competition_mode).showRegions ? ({} as Record<string, string>) : getCachedTeamConferences(supabase)),
+      poolRead,
     ])
+    const mode = pool.competition_mode
+    const pickFrequency = pool.pick_frequency
+    const caps = capabilitiesFor(mode)
     if (!player) return { kind: 'no-session' }
     const slate = window.pickSlate
     if (!slate) return { kind: 'no-slate' }
@@ -194,12 +195,15 @@ async function loadPickData(
 export const metadata = pageMetadata('Make Your Pick', 'Sign in to choose your team for the current Pick and Pray survivor pick day.', '/pick', false)
 
 export default async function PickPage() {
-  // The pool settings don't depend on who is signed in, so read them together.
-  const [session, pool, refreshProps] = await Promise.all([getSession(), getPoolConfig(), getContestRefreshProps('pick')])
-  if (!session) redirect('/login')
+  // The board is loaded for whoever the signed cookie names while the session
+  // itself is checked; it is used only if the check returns that same player.
+  const poolRead = getPoolConfig()
+  const playerId = await getUnverifiedPlayerId()
+  if (!playerId) redirect('/login')
+  const [session, pool, refreshProps, data] = await Promise.all([getSession(), poolRead, getContestRefreshProps('pick'), loadPickData(playerId, poolRead)])
+  if (!session || session.player_id !== playerId) redirect('/login')
   const mode: CompetitionMode = pool.competition_mode
 
-  const data = await loadPickData(session.player_id, pool)
   if (data.kind === 'no-session') redirect('/login')
 
   const shell = (children: React.ReactNode) => (

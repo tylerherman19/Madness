@@ -1,8 +1,8 @@
 'use client'
 
 import { useEffect, useState } from 'react'
-import Link from 'next/link'
 import { usePathname } from 'next/navigation'
+import Link, { usePagesAhead } from './PoolLink'
 import BrandMark from './BrandMark'
 import LogoutButton from './LogoutButton'
 import type { CompetitionMode } from '@/lib/competition'
@@ -21,6 +21,8 @@ const links = [
   { href: '/schedule', label: 'Schedule' },
   { href: '/sweat', label: 'Sweat board' },
 ]
+
+const SHARED_PAGES = '/grid /schedule'
 
 function isCurrent(path: string, href: string): boolean {
   if (href.startsWith('/#')) return false
@@ -82,6 +84,11 @@ export default function SiteHeader({
     return () => document.removeEventListener('keydown', close)
   }, [menuOpen])
 
+  // On a phone the links only exist once the menu is open. The two pages that
+  // are the same for everyone are fetched ahead anyway (a computer's visible
+  // links already do this), so they open at once.
+  usePagesAhead(SHARED_PAGES, 1_500)
+
   // Phone menu: closes itself when any link in it is followed.
   const closeOnLink = (event: React.MouseEvent) => {
     if ((event.target as HTMLElement).closest('a')) setMenuOpen(false)
@@ -132,7 +139,7 @@ export default function SiteHeader({
         <nav id="site-menu" className={s.siteMenu} aria-label="Menu" onClick={closeOnLink}>
           {signedIn && <div className={s.siteMenuName}>Signed in as {viewer?.name}</div>}
           {links.map((link) => (
-            <Link key={link.href} href={link.href} aria-current={isCurrent(path, link.href) ? 'page' : undefined}>
+            <Link key={link.href} href={link.href} ahead={link.href === '/sweat' ? 0 : undefined} aria-current={isCurrent(path, link.href) ? 'page' : undefined}>
               {link.label}
             </Link>
           ))}

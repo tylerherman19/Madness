@@ -1,5 +1,7 @@
 import 'server-only'
 import { getDb } from './testMode'
+import { getSession, getUnverifiedPlayerId } from './session'
+import type { SessionPayload } from '@/types'
 
 // The signed-in player's own picks for the season. Only ever read for the
 // session's own player, so nothing here needs the reveal rule.
@@ -24,4 +26,13 @@ export async function loadMyPicks(playerId: string): Promise<MyPick[]> {
     team: p.team,
     autoAssigned: !!p.auto_assigned,
   }))
+}
+
+// The signed-in player and their picks, read together: the picks are requested
+// for whoever the signed cookie names, and only handed back once the session
+// itself has been checked and is that same player's.
+export async function loadViewer(): Promise<{ session: SessionPayload | null; picks: MyPick[] }> {
+  const read = getUnverifiedPlayerId().then(async (playerId) => ({ playerId, picks: playerId ? await loadMyPicks(playerId) : [] }))
+  const [session, mine] = await Promise.all([getSession(), read])
+  return { session, picks: session && session.player_id === mine.playerId ? mine.picks : [] }
 }
