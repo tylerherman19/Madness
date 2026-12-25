@@ -1,6 +1,6 @@
 'use client'
 
-import { useRef, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import Link from 'next/link'
 import { useRouter } from 'next/navigation'
 import type { Game, Slate } from '@/types'
@@ -52,6 +52,9 @@ function consequences(panel: Panel, impact: Impact): string[] {
 export default function ResultsForm({ slate, games, pendingEliminations, attention }: Props) {
   const router = useRouter()
   const [panel, setPanel] = useState<Panel | null>(null)
+  // Which row the panel, and then its outcome, belongs to.
+  const [spot, setSpot] = useState<string | null>(null)
+  const [opened, setOpened] = useState(0)
   const [impact, setImpact] = useState<Impact | null>(null)
   const [reason, setReason] = useState('')
   const [applying, setApplying] = useState(false)
@@ -67,8 +70,10 @@ export default function ResultsForm({ slate, games, pendingEliminations, attenti
     needsManualRestore?: string[]
   }>(null)
 
-  async function openPanel(next: Panel) {
+  async function openPanel(next: Panel, at: string) {
     setPanel(next)
+    setSpot(at)
+    setOpened((count) => count + 1)
     setImpact(null)
     setReason('')
     setMessage(null)
@@ -81,6 +86,12 @@ export default function ResultsForm({ slate, games, pendingEliminations, attenti
       setMessage({ tone: 'error', text: 'Server error. Try again.' })
     }
   }
+
+  // Opening moves focus to the panel and brings it on screen, and again once
+  // the affected entries have loaded and made it taller.
+  const panelRef = useRef<HTMLDivElement>(null)
+  useEffect(() => { if (opened) panelRef.current?.focus({ preventScroll: true }) }, [opened])
+  useEffect(() => { panelRef.current?.scrollIntoView({ block: 'nearest', behavior: 'smooth' }) }, [opened, impact])
 
   async function applyPanel() {
     if (!panel || applyInFlight.current || reason.trim().length < 3) return
@@ -116,6 +127,7 @@ export default function ResultsForm({ slate, games, pendingEliminations, attenti
     if (!confirm('Grade every pick on this day against the results shown? Entries whose team lost will be eliminated.')) return
     gradingInFlight.current = true
     setSubmitting(true)
+    setSpot(null)
     setMessage(null)
     try {
       const res = await fetch('/api/results/grade-week', {
@@ -150,6 +162,63 @@ export default function ResultsForm({ slate, games, pendingEliminations, attenti
     { value: 'tie', label: 'Tie' },
   ]
 
+  const messageLine = message && (
+    <p role={TONE_ROLE[message.tone]} className={`text-sm ${TONE_TEXT_CLASS[message.tone]}`}>{message.text}</p>
+  )
+
+  // A stalled game leaves "Needs attention" once it has a result.
+  const spotShown = !!spot && (games.some((g) => spot === `game:${g.id}`) || !!attention?.stalled.some((g) => spot === `attention:${g.game_id}`))
+
+  // The panel opens right under the game it is about.
+  const panelView = panel && (
+    <div ref={panelRef} tabIndex={-1} role="dialog" aria-label="Confirm result change" className="w-full scroll-mb-4 scroll-mt-20 rounded-xl border border-line-strong bg-surface p-4 space-y-3">
+      <p className="font-semibold text-ink">
+        {panel.action === 'set' ? 'Set result' : panel.action === 'release' ? 'Release to ESPN' : panel.action === 'void' ? 'Void game' : 'Undo void'}:{' '}
+        <span className="font-mono">{panel.away} @ {panel.home}</span>
+      </p>
+      {panel.action === 'set' && (
+        <label className="block text-sm text-ink">
+          Result{' '}
+          <select
+            className="rounded-lg border border-line-strong bg-surface px-2 py-1"
+            value={panel.result}
+            onChange={(e) => setPanel({ ...panel, result: e.target.value as GameResult })}
+          >
+            {resultOptions.map((o) => <option key={o.value} value={o.value}>{o.label}</option>)}
+          </select>
+        </label>
+      )}
+      {impact ? (
+        <ul className="text-sm text-ink list-disc pl-5 space-y-1" aria-label="Affected entries">
+          {consequences(panel, impact).map((line) => <li key={line}>{line}</li>)}
+        </ul>
+      ) : (
+        <p className="text-muted text-sm">Counting affected entries…</p>
+      )}
+      <label className="block text-sm text-ink">
+        Reason (required)
+        <input
+          className="mt-1 block w-full rounded-lg border border-line-strong bg-surface px-3 py-2"
+          value={reason}
+          maxLength={500}
+          onChange={(e) => setReason(e.target.value)}
+        />
+      </label>
+      <div className="flex gap-2">
+        <button
+          onClick={applyPanel}
+          disabled={applying || !impact || reason.trim().length < 3}
+          aria-busy={applying}
+          className="rounded-lg bg-accent px-4 py-2 font-semibold text-on-accent hover:bg-accent-strong disabled:opacity-50"
+        >
+          {applying ? 'Saving…' : 'Confirm'}
+        </button>
+        <button onClick={() => setPanel(null)} disabled={applying} className={btn}>Cancel</button>
+      </div>
+      {messageLine}
+    </div>
+  )
+
   return (
     <div className="space-y-6">
       {attention && (attention.stalled.length > 0 || attention.restore.length > 0) && (
@@ -162,9 +231,10 @@ export default function ResultsForm({ slate, games, pendingEliminations, attenti
                 {plural(g.home_picks, 'entry', 'entries')} picked {g.home_team}, {plural(g.away_picks, 'entry', 'entries')} picked {g.away_team}
               </p>
               <div className="flex gap-2">
-                <button className={btn} onClick={() => openPanel({ gameId: g.game_id, home: g.home_team, away: g.away_team, action: 'set', result: 'home_win' })}>Enter result</button>
-                <button className={btn} onClick={() => openPanel({ gameId: g.game_id, home: g.home_team, away: g.away_team, action: 'void', result: 'pending' })}>Void game</button>
+                <button className={btn} onClick={() => openPanel({ gameId: g.game_id, home: g.home_team, away: g.away_team, action: 'set', result: 'home_win' }, `attention:${g.game_id}`)}>Enter result</button>
+                <button className={btn} onClick={() => openPanel({ gameId: g.game_id, home: g.home_team, away: g.away_team, action: 'void', result: 'pending' }, `attention:${g.game_id}`)}>Void game</button>
               </div>
+              {spot === `attention:${g.game_id}` && (panelView || messageLine)}
             </div>
           ))}
           {attention.restore.map((p) => (
@@ -176,12 +246,14 @@ export default function ResultsForm({ slate, games, pendingEliminations, attenti
         </section>
       )}
 
+      {spot && !spotShown && (panelView || messageLine)}
+
       <div className="space-y-3">
         {games.map((g) => {
           const voided = g.result === 'void'
           const manual = g.result_source === 'admin' && !voided
           const open = (action: Action, result: GameResult = g.result as GameResult) =>
-            openPanel({ gameId: g.id, home: g.home_team, away: g.away_team, action, result })
+            openPanel({ gameId: g.id, home: g.home_team, away: g.away_team, action, result }, `game:${g.id}`)
           return (
             <div key={g.id} className="rounded-xl border border-line bg-surface p-4 flex items-center justify-between gap-4 flex-wrap">
               <div>
@@ -224,58 +296,11 @@ export default function ResultsForm({ slate, games, pendingEliminations, attenti
                   </>
                 )}
               </div>
+              {spot === `game:${g.id}` && (panelView || messageLine)}
             </div>
           )
         })}
       </div>
-
-      {panel && (
-        <div role="dialog" aria-label="Confirm result change" className="rounded-xl border border-line-strong bg-surface p-4 space-y-3">
-          <p className="font-semibold text-ink">
-            {panel.action === 'set' ? 'Set result' : panel.action === 'release' ? 'Release to ESPN' : panel.action === 'void' ? 'Void game' : 'Undo void'}:{' '}
-            <span className="font-mono">{panel.away} @ {panel.home}</span>
-          </p>
-          {panel.action === 'set' && (
-            <label className="block text-sm text-ink">
-              Result{' '}
-              <select
-                className="rounded-lg border border-line-strong bg-surface px-2 py-1"
-                value={panel.result}
-                onChange={(e) => setPanel({ ...panel, result: e.target.value as GameResult })}
-              >
-                {resultOptions.map((o) => <option key={o.value} value={o.value}>{o.label}</option>)}
-              </select>
-            </label>
-          )}
-          {impact ? (
-            <ul className="text-sm text-ink list-disc pl-5 space-y-1" aria-label="Affected entries">
-              {consequences(panel, impact).map((line) => <li key={line}>{line}</li>)}
-            </ul>
-          ) : (
-            <p className="text-muted text-sm">Counting affected entries…</p>
-          )}
-          <label className="block text-sm text-ink">
-            Reason (required)
-            <input
-              className="mt-1 block w-full rounded-lg border border-line-strong bg-surface px-3 py-2"
-              value={reason}
-              maxLength={500}
-              onChange={(e) => setReason(e.target.value)}
-            />
-          </label>
-          <div className="flex gap-2">
-            <button
-              onClick={applyPanel}
-              disabled={applying || !impact || reason.trim().length < 3}
-              aria-busy={applying}
-              className="rounded-lg bg-accent px-4 py-2 font-semibold text-on-accent hover:bg-accent-strong disabled:opacity-50"
-            >
-              {applying ? 'Saving…' : 'Confirm'}
-            </button>
-            <button onClick={() => setPanel(null)} disabled={applying} className={btn}>Cancel</button>
-          </div>
-        </div>
-      )}
 
       <div className="flex items-center gap-4">
         <button
@@ -293,9 +318,7 @@ export default function ResultsForm({ slate, games, pendingEliminations, attenti
         {pendingEliminations} player{pendingEliminations === 1 ? '' : 's'} slated to be eliminated
       </p>
 
-      {message && (
-        <p role={TONE_ROLE[message.tone]} className={`text-sm ${TONE_TEXT_CLASS[message.tone]}`}>{message.text}</p>
-      )}
+      {!spot && messageLine}
 
       {gradingResult && (
         <div className="rounded-xl border border-line bg-surface p-4 space-y-3">

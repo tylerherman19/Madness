@@ -67,11 +67,15 @@ export default async function Today() {
   const lock = slate ? slateDeadline(slate, data?.slateGames ?? []) : null
   const lockIso = lock?.toISOString() ?? null
   const now = data?.now ?? (await getEffectiveNow())
-  const locked = lock ? lock <= now : false
+  const revealed = lock ? lock <= now : false
+  // When picks close. The same instant, except on Elite Eight Sunday: the pair
+  // closed on Saturday while Sunday's teams stay hidden until Sunday's tip.
+  const locked = data?.picksLocked ?? false
+  const pickLockIso = data?.pickLock?.toISOString() ?? null
 
   // The signed-in player's own entry.
   const me = session ? data?.players.find((player) => player.id === session.player_id) ?? null : null
-  const todayPicks: MyPick[] = session && slate ? allMyPicks.filter((p) => p.slateId === slate.id) : []
+  const todayPicks: MyPick[] = session && slate ? allMyPicks.filter((p) => data?.pickDays.includes(p.slateId)) : []
   const progress = pickProgress(allMyPicks, slate?.id ?? null, periods, (round) => sharedRoundPickQuota(mode, pool.pick_frequency, round as Parameters<typeof sharedRoundPickQuota>[2]))
 
   const alive = data?.aliveCount ?? 0
@@ -95,7 +99,7 @@ export default async function Today() {
         : todayPicks.some((p) => p.autoAssigned)
           ? { text: 'Auto-assigned at lock', tone: s.amber }
           : locked
-            ? { text: 'Pick locked', tone: s.gray }
+            ? { text: todayPicks.length === 1 ? 'Pick locked' : 'Picks locked', tone: s.gray }
             : progress.made < progress.required
               ? { text: `${progress.made} of ${progress.required} picks saved — make pick ${progress.made + 1}`, tone: s.amber }
               : { text: todayPicks.length === 1 ? 'Pick saved' : 'Picks saved', tone: s.gray }
@@ -109,13 +113,13 @@ export default async function Today() {
     : pick === 'eliminated' || pick === 'locked'
       ? { href: '/sweat', label: 'View picks' }
       : { href: '/pick', label: pick === 'submitted' ? 'Change pick' : pick === 'partial' ? `Make pick ${progress.made + 1}` : 'Make your pick' }
-  const entryDeadline = lockIso && me && (pick === 'open' || pick === 'submitted' || pick === 'partial')
-    ? <>{pick === 'submitted' ? 'Change until' : 'Picks lock at'} <LocalTime iso={lockIso} /></>
+  const entryDeadline = pickLockIso && me && (pick === 'open' || pick === 'submitted' || pick === 'partial')
+    ? <>{pick === 'submitted' ? 'Change until' : 'Picks lock at'} <LocalTime iso={pickLockIso} /></>
     : null
 
   const standingsProps = {
     dayLabel: period ? `Day ${dayNumber}` : 'Today',
-    hiddenUntil: slate && !locked ? lockIso : null,
+    hiddenUntil: slate && !revealed ? lockIso : null,
     showSeedTotal: capabilitiesFor(mode).showSeedTotal,
     signupsClosed: closed,
   }
@@ -149,8 +153,8 @@ export default async function Today() {
           <div className={s.meter}><span style={{ width: `${alive ? (submitted / alive) * 100 : 0}%` }} /></div>
         </div>
         <div className={s.scoreCell}>
-          <div className={s.cellLabel}>{entryDeadline ? 'Time to lock' : lockIso ? <>Locks<span className={s.liveExtra}> at first tip,</span> <LocalTime iso={lockIso} /></> : 'Lock time'}</div>
-          <div className={s.cellValue}>{lockIso ? <LockCountdown deadline={lockIso} serverNow={now.toISOString()} soonClassName={s.clockSoon} /> : 'TBD'}</div>
+          <div className={s.cellLabel}>{entryDeadline ? 'Time to lock' : pickLockIso ? <>Locks<span className={s.liveExtra}> at first tip,</span> <LocalTime iso={pickLockIso} /></> : 'Lock time'}</div>
+          <div className={s.cellValue}>{pickLockIso ? <LockCountdown deadline={pickLockIso} serverNow={now.toISOString()} soonClassName={s.clockSoon} /> : 'TBD'}</div>
         </div>
       </section>
 

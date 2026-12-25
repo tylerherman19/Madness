@@ -17,7 +17,7 @@ import {
   type PickPeriodGame,
   type PoolConfig,
 } from './competition'
-import { isMarch2027, MARCH_2027_DAYS } from './march2027'
+import { currentPickDays, elite2027Window, isMarch2027, MARCH_2027_DAYS } from './march2027'
 import { compareBySeedTotal, revealedLosingPicks, seedTotalsByPlayer } from './standings'
 import { loadAll, loadGamesForSlates, loadPicksForSlates, seasonYearOf } from './seasonData'
 import { isPickRevealed, slateDeadline } from './deadline'
@@ -213,7 +213,8 @@ interface ActiveDay {
   games: Game[]
   // True only when this build found the day locked AND the caller said so.
   revealed: boolean
-  // Who has a pick on the day. Teams are read only when revealed.
+  // Who has a pick for the day, counting the other Elite Eight day (one pair
+  // covers both). Teams are read only when revealed, and only for this day.
   submitters: string[]
   picks: SeasonPick[]
 }
@@ -221,31 +222,33 @@ interface ActiveDay {
 // Builds the active day. `revealed` says the caller found the day locked: only
 // then are the day's teams read, and only if this build, from the day's own
 // slate and games, agrees. Anything doubtful falls on the hiding side.
-async function readActiveDay(schema: Schema, slateId: string | null, revealed: boolean, nowIso: string | null): Promise<ActiveDay> {
+async function readActiveDay(schema: Schema, slateId: string | null, revealed: boolean, nowIso: string | null, pairedDays: string[]): Promise<ActiveDay> {
   const empty: ActiveDay = { v: randomUUID(), slateId, games: [], revealed: false, submitters: [], picks: [] }
   if (!slateId) return empty
   const db = clientFor(schema)
   const now = nowIso ? new Date(nowIso) : new Date()
-  const [slateRes, gamesRes] = await Promise.all([
+  const [slateRes, gamesRes, paired] = await Promise.all([
     db.from('slates').select('id, locks_at').eq('id', slateId).maybeSingle(),
     db.from('games').select('*').eq('slate_id', slateId),
+    pairedDays.length ? loadPicksForSlates<{ player_id: string }>(db, pairedDays, 'player_id') : [],
   ])
+  const pairedSubmitters = paired.map((p) => p.player_id)
   if (slateRes.error) throw slateRes.error
   if (gamesRes.error) throw gamesRes.error
   const games = (gamesRes.data ?? []) as Game[]
   const open = !!slateRes.data && revealed && isPickRevealed(slateRes.data as Slate, games, now)
   if (open) {
     const picks = await loadPicksForSlates<SeasonPick>(db, [slateId], 'player_id, slate_id, team, seed, loss_excused')
-    return { ...empty, games, revealed: true, submitters: picks.map((p) => p.player_id), picks }
+    return { ...empty, games, revealed: true, submitters: [...picks.map((p) => p.player_id), ...pairedSubmitters], picks }
   }
   // Before the lock only who has picked is read, never what.
   const submitters = (await loadPicksForSlates<{ player_id: string }>(db, [slateId], 'player_id')).map((p) => p.player_id)
-  return { ...empty, games, submitters }
+  return { ...empty, games, submitters: [...submitters, ...pairedSubmitters] }
 }
 
 const cachedActiveDay = coalesced('active', unstable_cache(
   shared(readActiveDay),
-  ['contest-active-day-v1'],
+  ['contest-active-day-v2'],
   { tags: [CONTEST_TAG], revalidate: BOARD_SECONDS }
 ))
 
@@ -291,6 +294,13 @@ async function buildBoard(key: string, schema: Schema, epoch: string, outline: S
   const submitted = new Set(today?.submitters ?? [])
   const currentPicks: Record<string, string[]> = {}
   for (const pick of todayPicks) currentPicks[pick.player_id] = [...(currentPicks[pick.player_id] ?? []), pick.team]
+  // On Elite Eight Sunday the pair's Saturday half has been public since
+  // Saturday, so it shows beside Sunday's once Sunday's is public too.
+  const pairDays = new Set(currentPickDays(pool, slate, slates))
+  if (slateRevealed) past.forEach((day, i) => {
+    if (!pairDays.has(day.id)) return
+    for (const [player_id, team] of facts[i].picks) if (realIds.has(player_id)) currentPicks[player_id] = [team, ...(currentPicks[player_id] ?? [])]
+  })
 
   let board: ContestBoard
   try {
@@ -396,6 +406,9 @@ export interface ContestCore {
   periods: PickPeriod[]
   currentPeriod: PickPeriod | null
   slateGames: Game[] // the active day's games
+  pickDays: string[] // days whose picks count for the active day; see currentPickDays
+  pickLock: Date | null // when players' picks for the active day close
+  picksLocked: boolean
   players: SeasonPlayer[]
   aliveCount: number
   eliminatedCount: number
@@ -420,8 +433,9 @@ export const getContestCore = cache(async (): Promise<ContestCore | null> => {
     ])
     // The lock decision, made now: it picks which active-day entry is served.
     const revealed = !!lookup.lock && now >= new Date(lookup.lock)
-    const active = await cachedActiveDay(schema, lookup.slateId, revealed, sandbox ? now.toISOString() : null)
     const { pool, slates, players } = outline
+    const pairedDays = currentPickDays(pool, slates.find((s) => s.id === lookup.slateId) ?? null, slates).slice(1)
+    const active = await cachedActiveDay(schema, lookup.slateId, revealed, sandbox ? now.toISOString() : null, pairedDays)
     const mode = pool.competition_mode
     const slate = slates.find((s) => s.id === outline.activeSlateId) ?? null
     const periods = buildPickPeriods(
@@ -432,6 +446,12 @@ export const getContestCore = cache(async (): Promise<ContestCore | null> => {
     const currentPeriod = slate ? periods.find((p) => p.id === slate.id) ?? null : null
     const alive = players.filter((p) => p.status === 'alive')
     const submitted = new Set(slate && active.slateId === slate.id ? active.submitters : [])
+    const slateGames = slate && active.slateId === slate.id ? active.games : []
+    // Both Elite Eight picks close at Saturday's first tip, so on Sunday the
+    // picks are already locked even though Sunday's games haven't tipped.
+    const elite = slate ? elite2027Window(pool, slate.slate_date, slates) : null
+    const afterPairLock = !!elite && elite.saturday?.id !== slate!.id
+    const pickLock = afterPairLock ? slateDeadline(elite.saturday ?? null, []) : slate ? slateDeadline(slate, slateGames) : null
     return {
       board: { schema, epoch: epoch.v, outline, active },
       db,
@@ -443,7 +463,10 @@ export const getContestCore = cache(async (): Promise<ContestCore | null> => {
       slate,
       periods,
       currentPeriod,
-      slateGames: slate && active.slateId === slate.id ? active.games : [],
+      slateGames,
+      pickDays: currentPickDays(pool, slate, slates),
+      pickLock,
+      picksLocked: afterPairLock || (!!pickLock && pickLock <= now),
       players,
       aliveCount: alive.length,
       eliminatedCount: players.length - alive.length,

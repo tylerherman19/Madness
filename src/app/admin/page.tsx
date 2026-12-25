@@ -13,6 +13,7 @@ import AdvanceWeekButton from './AdvanceWeekButton'
 import SetActiveWeek from './SetActiveWeek'
 import StaleDayBanner from './StaleDayBanner'
 import { staleDay } from '@/lib/staleDay'
+import { currentPickDays } from '@/lib/march2027'
 
 export const metadata = { title: 'Dashboard', description: 'Pick and Pray administration: dashboard.' }
 
@@ -82,13 +83,16 @@ export default async function AdminDashboard() {
   let games: { id: string; home_team: string; away_team: string; result: string }[] = []
 
   if (slate) {
+    // Elite Eight picks come in pairs that may both be on the other day.
+    const pickDays = currentPickDays(pool, slate, allWeeks ?? [])
     const [{ data: picks }, { data: gamesData }] = await Promise.all([
-      allRows(supabase.from('picks').select('player_id, team').eq('slate_id', slate.id)),
+      allRows(supabase.from('picks').select('player_id, team').in('slate_id', pickDays)),
       supabase.from('games').select('id, home_team, away_team, result').eq('slate_id', slate.id).order('tip_time'),
     ])
     games = gamesData || []
     const picksData = picks || []
-    pickCount = picksData.length
+    const pickedIds = new Set(picksData.map((p: { player_id: string }) => p.player_id))
+    pickCount = pickedIds.size
 
     const countByTeam: Record<string, number> = {}
     for (const p of picksData) {
@@ -98,7 +102,6 @@ export default async function AdminDashboard() {
       .map(([team, count]) => ({ team, count, pct: pickCount > 0 ? (count / pickCount) * 100 : 0 }))
       .sort((a, b) => b.count - a.count)
 
-    const pickedIds = new Set(picksData.map((p: { player_id: string }) => p.player_id))
     notPickedYet = realPlayers
       .filter((p: { id: string; status: string }) => p.status === 'alive' && !pickedIds.has(p.id))
       .map((p: { full_name: string }) => p.full_name)

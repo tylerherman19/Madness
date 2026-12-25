@@ -2,8 +2,7 @@
 
 import { useEffect, useMemo, useState } from 'react'
 import type { SweatGame, SweatResponse } from '@/app/api/sweat/route'
-import { tipTime } from '@/lib/poolTheme'
-import { formatClock } from '@/lib/deadline'
+import { formatClock, formatClockParts } from '@/lib/deadline'
 import { useViewerTimeZone } from '@/app/components/LocalTime'
 import { nextPollMs } from '@/lib/livePolling'
 import { fetchPollValue, pollWhileVisible } from '@/lib/visiblePolling'
@@ -14,6 +13,12 @@ import s from '@/app/components/pp.module.css'
 
 type Side = 'away' | 'home'
 
+export interface MySweatPick {
+  team: string
+  // Set when the pick plays on the other Elite Eight day, off today's board.
+  otherDay?: { day: string; result: 'won' | 'lost' | 'pending' }
+}
+
 const sweatUrl = (sandbox: boolean) => (sandbox ? '/api/sweat?sandbox=1' : '/api/sweat')
 type Standing = 'safe' | 'lead' | 'trail' | 'wait' | 'out'
 
@@ -21,6 +26,8 @@ type Standing = 'safe' | 'lead' | 'trail' | 'wait' | 'out'
 // says the same thing in words.
 const YOU_LABEL: Record<Standing, string> = { safe: 'Safe', lead: 'Leading', trail: 'Trailing', wait: 'To play', out: 'Out' }
 const SUM_LABEL: Record<Standing, string> = { safe: 'Won', lead: 'Leading', trail: 'Trailing', wait: 'To play', out: 'Lost today' }
+// Every pick must win, so an entry with two is only as good as its worst one.
+const WORST_FIRST: Standing[] = ['out', 'trail', 'lead', 'wait', 'safe']
 const STANDINGS: Standing[] = ['safe', 'lead', 'trail', 'wait', 'out']
 
 function standingOf(game: SweatGame | undefined, side: Side): Standing {
@@ -32,20 +39,21 @@ function standingOf(game: SweatGame | undefined, side: Side): Standing {
   return mine > theirs ? 'lead' : 'trail'
 }
 
-function clockOf(game: SweatGame): string {
+function clockOf(game: SweatGame, zone: string | null): string {
   if (game.state === 'post') return 'Final'
-  if (game.state === 'in') return game.statusText.replace(/ - /g, ' ')
-  return game.statusText.toLowerCase().includes('tbd') ? 'TBD' : tipTime(game.kickoff)
+  // "12:42 - 2nd Half" breaks between its two parts when the column is narrow.
+  if (game.state === 'in') return game.statusText.split(' - ').map((part) => (part.length <= 8 ? part.replace(/ /g, '\u00a0') : part)).join(' ')
+  return game.statusText.toLowerCase().includes('tbd') ? 'TBD' : formatClock(game.kickoff, zone, false)
 }
 
 export default function SweatBoard({
   teamBrands: pageBrands,
-  myTeams,
+  myPicks,
   sandbox = false,
   kicker,
 }: {
   teamBrands: TeamBrandDirectory
-  myTeams: string[] | null
+  myPicks: MySweatPick[] | null
   // Test-mode browsers read a separate, never-cached address (see the route).
   sandbox?: boolean
   kicker: string
@@ -81,10 +89,26 @@ export default function SweatBoard({
   const gameOf = (team: string) => games.find((game) => game.homeTeam === team || game.awayTeam === team)
   const sideOf = (game: SweatGame, team: string): Side => (game.homeTeam === team ? 'home' : 'away')
 
-  // Your own pick, which you can always see.
-  const myTeam = myTeams?.[0] ?? null
-  const myGame = myTeam ? gameOf(myTeam) : undefined
-  const myStanding = myTeam && myGame ? standingOf(myGame, sideOf(myGame, myTeam)) : null
+  // Your own picks, which you can always see.
+  const mine = (myPicks ?? []).map((pick) => {
+    const game = pick.otherDay ? undefined : gameOf(pick.team)
+    const standing: Standing = pick.otherDay
+      ? pick.otherDay.result === 'won' ? 'safe' : pick.otherDay.result === 'lost' ? 'out' : 'wait'
+      : standingOf(game, game ? sideOf(game, pick.team) : 'home')
+    return { ...pick, game, standing }
+  })
+  const myStanding = WORST_FIRST.find((standing) => mine.some((pick) => pick.standing === standing)) ?? 'wait'
+  const myGames = [...new Set(mine.flatMap((pick) => pick.game ?? []))]
+  const only = mine.length === 1 ? mine[0] : null
+  const scoreOf = (game: SweatGame, team: string) =>
+    sideOf(game, team) === 'home' ? `${game.homeScore}–${game.awayScore}` : `${game.awayScore}–${game.homeScore}`
+  const lineOf = ({ team, game, otherDay }: (typeof mine)[number]) =>
+    otherDay
+      ? otherDay.result === 'pending' ? `plays ${otherDay.day}` : `${otherDay.result} ${otherDay.day}`
+      : game
+        ? [`vs ${name(sideOf(game, team) === 'home' ? game.awayTeam : game.homeTeam)}`, clockOf(game, viewerZone), !only && game.state !== 'pre' ? scoreOf(game, team) : null, game.tv].filter(Boolean).join(' · ')
+        : null
+  const zoneLabel = formatClockParts(games[0]?.kickoff ?? updated, viewerZone)?.zone
 
   const summary = data?.summary
   const counts: Record<Standing, number> = {
@@ -107,7 +131,7 @@ export default function SweatBoard({
   // slate stays one tap away.
   const stakeGames = revealed
     ? games.filter((game) => game.awayPlayers.length + game.homePlayers.length > 0)
-    : myGame ? [myGame] : []
+    : myGames
   const otherGames = games.filter((game) => !stakeGames.includes(game))
   const split = stakeGames.length > 0 && otherGames.length > 0
 
@@ -146,7 +170,7 @@ export default function SweatBoard({
                       <article className={s.sgame} key={game.id}>
                         <div className={s.sgameGrid}>
                           <div className={s.sgameMeta}>
-                            {game.state === 'in' ? <span className={s.clockLive}>{clockOf(game)}</span> : <b>{clockOf(game)}</b>}
+                            {game.state === 'in' ? <span className={s.clockLive}>{clockOf(game, viewerZone)}</span> : <b>{clockOf(game, viewerZone)}</b>}
                             <span>{[game.group, game.tv].filter(Boolean).join(' · ')}</span>
                           </div>
                           {sides.map((side, index) => {
@@ -195,7 +219,8 @@ export default function SweatBoard({
         <div className={s.liveNote}>
           {live && <span className={s.liveDot} />}
           {live ? 'Live scores' : 'Scores'}
-          {updated && <>, updated {updated.toLocaleTimeString('en-US', { timeZone: 'America/Chicago', hour: 'numeric', minute: '2-digit' })}</>}
+          {updated && <>, updated {formatClock(updated, viewerZone, false)}</>}
+          {updated && zoneLabel && <>. Times are {zoneLabel}.</>}
         </div>
       </div>
 
@@ -211,29 +236,24 @@ export default function SweatBoard({
         <>
           <section className={s.youBar} aria-label="Your status">
             <div className={s.youMain}>
-              {myTeams === null ? (
+              {myPicks === null ? (
                 <div>
                   <div className={s.cellLabel}>Pool</div>
                   <div className={s.youTeam}>{data.entriesToday} playing today</div>
                   <div className={s.youLine}>{revealed ? `Picks revealed at ${lockText}` : `Picks are hidden until ${lockText}`}</div>
                 </div>
-              ) : myTeam ? (
+              ) : mine.length ? (
                 <>
-                  <TeamLogo team={myTeam} brands={teamBrands} size={48} />
+                  {only && <TeamLogo team={only.team} brands={teamBrands} size={48} />}
                   <div style={{ minWidth: 0 }}>
-                    <div className={s.cellLabel}>You: {myStanding ? YOU_LABEL[myStanding] : 'To play'}</div>
-                    <div className={s.youTeam}>{myTeams.map(name).join(', ')}</div>
-                    {myGame && (
-                      <div className={s.youLine}>
-                        vs {name(sideOf(myGame, myTeam) === 'home' ? myGame.awayTeam : myGame.homeTeam)} · {clockOf(myGame)}{myGame.tv ? ` · ${myGame.tv}` : ''}
-                      </div>
-                    )}
+                    <div className={s.cellLabel}>You: {YOU_LABEL[myStanding]}</div>
+                    <div className={s.youTeam}>{mine.map((pick) => name(pick.team)).join(', ')}</div>
+                    {mine.map((pick) => {
+                      const line = lineOf(pick)
+                      return line && <div className={s.youLine} key={pick.team}>{only ? line : `${name(pick.team)} ${line}`}</div>
+                    })}
                   </div>
-                  {myGame && myGame.state !== 'pre' && (
-                    <div className={s.youScore}>
-                      {sideOf(myGame, myTeam) === 'home' ? `${myGame.homeScore}–${myGame.awayScore}` : `${myGame.awayScore}–${myGame.homeScore}`}
-                    </div>
-                  )}
+                  {only?.game && only.game.state !== 'pre' && <div className={s.youScore}>{scoreOf(only.game, only.team)}</div>}
                 </>
               ) : (
                 <div>
@@ -265,7 +285,7 @@ export default function SweatBoard({
               <div className={s.sweatCols}><span>Game</span><span>Team</span><span>Score</span><span>Pool<span className={s.longLabel}> picks</span></span><span>Stakes</span></div>
               {split ? (
                 <>
-                  <h2 className={s.sweatSection}>{revealed ? 'Games with pool picks' : 'Your game'}</h2>
+                  <h2 className={s.sweatSection}>{revealed ? 'Games with pool picks' : myGames.length > 1 ? 'Your games' : 'Your game'}</h2>
                   {renderGroups(stakeGames)}
                   <div className={s.othersToggle}>
                     <button type="button" className={s.textButton} aria-expanded={showOthers} onClick={() => setShowOthers(!showOthers)}>
@@ -284,7 +304,7 @@ export default function SweatBoard({
               {revealed ? (
                 <div style={{ marginTop: 12 }}>
                   {dist.map(([team, n]) => (
-                    <div className={s.distRow} data-mine={myTeams?.includes(team) ?? false} key={team}>
+                    <div className={s.distRow} data-mine={mine.some((pick) => pick.team === team)} key={team}>
                       <span className={s.teamLine}><TeamLogo team={team} brands={teamBrands} size={18} /><span>{name(team)}</span></span>
                       <span className={s.distTrack}><span style={{ width: `${(n / distMax) * 100}%` }} /></span>
                       <span>{n}</span>

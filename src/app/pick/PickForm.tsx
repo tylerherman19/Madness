@@ -394,7 +394,8 @@ export default function PickForm({
       </div>
       {deadlineMoved && !locked && <p role="alert" className={s.alert}>{deadlineMoved}</p>}
       {resultPending && !locked && <p className={s.notice}>Your win is final on the live scoreboard and is being confirmed. You can choose now; saving opens within a minute or two.</p>}
-      {error && <p role="alert" className={s.alert}>{error}</p>}
+      {/* On phones this sits just above the fixed bar, beside the button that was tapped. */}
+      {error && <p role="alert" className={`${s.alert} ${s.dockAlert}`}>{error}</p>}
       {notice && !error && <p role="status" className={s.notice}>{notice}</p>}
       {uncertain && <div><button className={s.cta} onClick={()=>void checkReceipt()} disabled={submitting}>Check saved pick</button>{!locked&&<button className={s.cta} onClick={()=>void submit()} disabled={submitting}>Retry same selection</button>}</div>}
 
@@ -493,8 +494,10 @@ export default function PickForm({
         </span>
         {locked ? (
           <Link className={`${s.cta} ${s.ctaQuiet}`} href="/sweat">View picks</Link>
+        ) : uncertain ? (
+          <button type="button" className={s.cta} onClick={() => void checkReceipt()} disabled={submitting}>Check saved pick</button>
         ) : selected ? (
-          <button type="button" className={s.cta} onClick={submit} disabled={submitting || uncertain}>{submitting ? 'Saving…' : 'Submit pick'}</button>
+          <button type="button" className={s.cta} onClick={submit} disabled={submitting}>{submitting ? 'Saving…' : 'Submit pick'}</button>
         ) : submittedView && shownPick?.editable ? (
           <button type="button" className={`${s.cta} ${s.ctaQuiet}`} onClick={() => startChange(shownPick)}>Change pick</button>
         ) : null}

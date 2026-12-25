@@ -14,6 +14,7 @@ import {
   type CompetitionMode,
 } from '@/lib/competition'
 import type { Game } from '@/types'
+import { ELITE_2027_SATURDAY, ELITE_2027_SUNDAY, currentPickDays, isElite2027Date, isMarch2027 } from '@/lib/march2027'
 import { loadPicksForSlates } from '@/lib/seasonData'
 import { reportFailure } from '@/lib/alerts'
 import { ambiguousAbbreviations, conferenceGroup } from '@/lib/teams'
@@ -153,7 +154,19 @@ export async function GET(request: NextRequest) {
       )
     }
 
-    const [playersRes, picksRes, dbGamesRes, events, directory] = await Promise.all([
+    // One Elite Eight pair covers two days, so an entry can have picked without
+    // a pick on this one. Only who has picks on the other day is read, never
+    // which teams: those stay hidden until their own day locks.
+    const pickedOtherDay = async (): Promise<Set<string>> => {
+      if (!isMarch2027(pool) || !isElite2027Date(String(slate.slate_date))) return new Set()
+      const { data: days, error } = await supabase.from('slates').select('id, slate_date')
+        .eq('season_year', slate.season_year).in('slate_date', [ELITE_2027_SATURDAY, ELITE_2027_SUNDAY])
+      if (error) throw error
+      const others = currentPickDays(pool, slate, days ?? []).slice(1)
+      return new Set((others.length ? await loadPicksForSlates<{ player_id: string }>(supabase, others, 'player_id') : []).map((p) => p.player_id))
+    }
+
+    const [playersRes, picksRes, dbGamesRes, events, directory, otherDay] = await Promise.all([
       allRows(supabase
         .from('players')
         .select('id, full_name, email, status, elimination_slate')
@@ -171,17 +184,12 @@ export async function GET(request: NextRequest) {
             .then((r) => r.events)
             .catch(() => null),
       getTeamBrandDirectory(),
+      pickedOtherDay(),
     ])
 
     const labels = publicPlayerLabels((playersRes.data ?? []).filter(player => isDeliverable(player.email)))
     for (const player of playersRes.data ?? []) player.full_name = labels.get(player.id) ?? player.full_name
 
-    // Alive players sweat; players eliminated this slate stay on the board as OUT.
-    const players = (playersRes.data ?? []).filter(
-      (p: { email: string; status: string; elimination_slate: number | null }) =>
-        p.email && isDeliverable(p.email) &&
-        (p.status === 'alive' || p.elimination_slate === slate.slate_number)
-    )
     const picksByPlayer: Record<string, string[]> = {}
     const autoPicks = new Set<string>()
     for (const pick of picksRes.data ?? []) {
@@ -189,6 +197,15 @@ export async function GET(request: NextRequest) {
       picksByPlayer[pick.player_id].push(pick.team)
       if (pick.auto_assigned) autoPicks.add(`${pick.player_id}:${pick.team}`)
     }
+
+    // Alive players sweat; players eliminated this slate stay on the board as OUT.
+    // An entry whose Elite Eight picks both played Saturday has no game on Sunday.
+    const doneSaturday = (id: string) => String(slate.slate_date) === ELITE_2027_SUNDAY && otherDay.has(id) && !picksByPlayer[id]
+    const players = (playersRes.data ?? []).filter(
+      (p: { id: string; email: string; status: string; elimination_slate: number | null }) =>
+        p.email && isDeliverable(p.email) && !doneSaturday(p.id) &&
+        (p.status === 'alive' || p.elimination_slate === slate.slate_number)
+    )
 
     if (dbGamesRes.error) throw dbGamesRes.error
     const dbGames = (dbGamesRes.data ?? []) as Game[]
@@ -293,6 +310,11 @@ export async function GET(request: NextRequest) {
       (p: { id: string; full_name: string }) => {
         const teams = picksByPlayer[p.id] ?? []
         if (!teams.length) {
+          // Both Elite Eight picks play tomorrow: picked, and still to play.
+          if (otherDay.has(p.id)) {
+            summary.hidden++
+            return [{ name: p.full_name, team: null, status: 'pick_in' as const }]
+          }
           if (revealed) {
             summary.noPick++
             return [{ name: p.full_name, team: null, status: 'no_pick' as const }]

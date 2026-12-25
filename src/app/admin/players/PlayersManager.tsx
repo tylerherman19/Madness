@@ -5,7 +5,8 @@ import { useRouter } from 'next/navigation'
 import type { Player } from '@/types'
 import { teamColor } from '@/lib/teamColors'
 import Modal from '@/app/components/Modal'
-import { pickChoices } from '@/lib/adminPickChoices'
+import { pickChoices, type DayGame } from '@/lib/adminPickChoices'
+import { pairRequest, sameTeams, type SavedHalf } from '@/lib/elitePair'
 import { longDate } from '@/lib/staleDay'
 
 interface Props {
@@ -13,10 +14,11 @@ interface Props {
   activeWeekId: string | null
   activeWeekNumber: number | null
   activeDate: string | null
-  dayGames: { home_team: string; away_team: string }[]
+  dayGames: (DayGame & { slateId: string })[]
+  // Elite Eight weekend: every entry needs two picks, from either day.
+  elitePair: boolean
   usedTeams: Record<string, string[]>
-  pickReceipts:Record<string,{id:string;updatedAt:string}>
-  currentPicks: Record<string, string>
+  currentPicks: Record<string, SavedHalf[]>
   weeksSurvived: Record<string, number>
 }
 
@@ -28,7 +30,7 @@ function actionBtn(color: 'neutral' | 'red' | 'green') {
   }
 }
 
-export default function PlayersManager({ players, activeWeekId, activeWeekNumber, activeDate, dayGames, usedTeams, currentPicks, pickReceipts, weeksSurvived }: Props) {
+export default function PlayersManager({ players, activeWeekId, activeWeekNumber, activeDate, dayGames, elitePair, usedTeams, currentPicks, weeksSurvived }: Props) {
   const router = useRouter()
   const [message, setMessage] = useState('')
   const [csvText, setCsvText] = useState('')
@@ -39,7 +41,7 @@ export default function PlayersManager({ players, activeWeekId, activeWeekNumber
     expiresAt: string
   } | null>(null)
   const [showImport, setShowImport] = useState(false)
-  const [pickModal, setPickModal] = useState<{ player: Player; team: string } | null>(null)
+  const [pickModal, setPickModal] = useState<{ player: Player; teams: string[] } | null>(null)
   const [pickReason,setPickReason]=useState('')
   const [submittingPick, setSubmittingPick] = useState(false)
   const [pickError, setPickError] = useState('')
@@ -232,24 +234,36 @@ export default function PlayersManager({ players, activeWeekId, activeWeekNumber
     }
   }
 
+  const pickSlots = elitePair ? 2 : 1
+  const savedOf = (playerId: string) => currentPicks[playerId] ?? []
+  const pickAction = (playerId: string) => savedOf(playerId).length ? (elitePair ? 'Change Picks' : 'Change Pick') : elitePair ? 'Submit Picks' : 'Submit Pick'
+  function openPickModal(player: Player) {
+    setPickError('')
+    setPickReason('')
+    setPickModal({ player, teams: Array.from({ length: pickSlots }, (_, i) => savedOf(player.id)[i]?.team ?? '') })
+  }
+  const modalSaved = pickModal ? savedOf(pickModal.player.id) : []
+  const pickReady = !!pickModal && pickModal.teams.every(Boolean) && new Set(pickModal.teams).size === pickSlots &&
+    dayGames.length > 0 && pickReason.trim().length >= 3 && !(elitePair && sameTeams(pickModal.teams, modalSaved.map((pick) => pick.team)))
+
   async function submitAdminPick() {
-    if (!pickModal || !activeWeekId || pickReason.trim().length<3) return
+    if (!pickModal || !activeWeekId || !pickReady) return
+    const pair = elitePair ? pairRequest(pickModal.teams, modalSaved, dayGames.map((g) => ({ slateId: g.slateId, teams: [g.home_team, g.away_team] }))) : null
+    if (elitePair && !pair) { setPickError('The schedule changed. Refresh and choose again. Nothing was changed.'); return }
     setSubmittingPick(true)
     setPickError('')
     try {
-      const res = await fetch('/api/picks', {
+      const organizer = { player_id_override: pickModal.player.id, submitted_by_admin: true, reason: pickReason }
+      const res = await fetch(pair ? '/api/picks/elite-eight' : '/api/picks', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          slate_id: activeWeekId,
-          team: pickModal.team,
-          player_id_override: pickModal.player.id,
-          submitted_by_admin: true, reason:pickReason, pick_id:pickReceipts[pickModal.player.id]?.id, expected_version:pickReceipts[pickModal.player.id]?.updatedAt,
-        }),
+        body: JSON.stringify(pair
+          ? { ...organizer, request_id: crypto.randomUUID(), picks: pair }
+          : { ...organizer, slate_id: activeWeekId, team: pickModal.teams[0], pick_id: modalSaved[0]?.id, expected_version: modalSaved[0]?.updatedAt }),
       })
       const data = await res.json().catch(() => null)
       if (res.ok) {
-        setMessage(`Pick submitted for ${pickModal.player.full_name}: ${pickModal.team}`)
+        setMessage(`${elitePair ? 'Picks' : 'Pick'} submitted for ${pickModal.player.full_name}: ${pickModal.teams.join(' and ')}`)
         setPickModal(null)
         router.refresh()
       } else {
@@ -471,7 +485,7 @@ export default function PlayersManager({ players, activeWeekId, activeWeekNumber
           <p className="text-sm" style={{ color: 'var(--muted)' }}>No players match &ldquo;{search}&rdquo;.</p>
         ) : null}
         {shown.map((p) => {
-          const pick = currentPicks[p.id]
+          const picks = savedOf(p.id)
           const slates = weeksSurvived[p.id] || 0
           return (
             <div
@@ -503,8 +517,10 @@ export default function PlayersManager({ players, activeWeekId, activeWeekNumber
                 >
                   {p.paid ? 'Paid' : 'Unpaid'}
                 </button>
-                {pick ? (
-                  <span className="team-chip-swatch" style={{ background: teamColor(pick).primary, width: 'auto', padding: '3px 8px', borderRadius: 6 }}>{pick}</span>
+                {picks.length ? (
+                  <span className="inline-flex flex-wrap gap-1">
+                    {picks.map(({ team }) => <span key={team} className="team-chip-swatch" style={{ background: teamColor(team).primary, width: 'auto', padding: '3px 8px', borderRadius: 6 }}>{team}</span>)}
+                  </span>
                 ) : p.status === 'alive' ? (
                   <span className="text-xs" style={{ color: 'var(--warning)' }}>pending pick</span>
                 ) : null}
@@ -539,11 +555,11 @@ export default function PlayersManager({ players, activeWeekId, activeWeekNumber
                 </button>
                 {activeWeekId && p.status === 'alive' && (
                   <button
-                    onClick={() => { setPickError(''); setPickReason(''); setPickModal({ player: p, team: pick || '' }) }}
+                    onClick={() => openPickModal(p)}
                     className="rounded border px-2 py-1 text-xs"
                     style={actionBtn('neutral')}
                   >
-                    {pick ? 'Change Pick' : 'Submit Pick'}
+                    {pickAction(p.id)}
                   </button>
                 )}
                 <button
@@ -585,7 +601,7 @@ export default function PlayersManager({ players, activeWeekId, activeWeekNumber
               </tr>
             )}
             {shown.map((p) => {
-              const pick = currentPicks[p.id]
+              const picks = savedOf(p.id)
               const slates = weeksSurvived[p.id] || 0
               return (
                 <tr
@@ -607,8 +623,10 @@ export default function PlayersManager({ players, activeWeekId, activeWeekNumber
                   </td>
                   <td className="px-4 py-3 tnum" style={{ color: 'var(--muted)' }}>{slates}</td>
                   <td className="px-4 py-3">
-                    {pick ? (
-                      <span className="team-chip-swatch" style={{ background: teamColor(pick).primary, width: 'auto', padding: '3px 8px', borderRadius: 6 }}>{pick}</span>
+                    {picks.length ? (
+                      <span className="inline-flex flex-wrap gap-1">
+                        {picks.map(({ team }) => <span key={team} className="team-chip-swatch" style={{ background: teamColor(team).primary, width: 'auto', padding: '3px 8px', borderRadius: 6 }}>{team}</span>)}
+                      </span>
                     ) : p.status === 'alive' ? (
                       <span className="text-xs font-semibold" style={{ color: 'var(--warning)' }}>pending</span>
                     ) : (
@@ -652,11 +670,11 @@ export default function PlayersManager({ players, activeWeekId, activeWeekNumber
                       </button>
                       {activeWeekId && p.status === 'alive' && (
                         <button
-                          onClick={() => { setPickError(''); setPickReason(''); setPickModal({ player: p, team: currentPicks[p.id] || '' }) }}
+                          onClick={() => openPickModal(p)}
                           className="rounded border px-2 py-0.5 text-xs"
                           style={actionBtn('neutral')}
                         >
-                          {currentPicks[p.id] ? 'Change Pick' : 'Submit Pick'}
+                          {pickAction(p.id)}
                         </button>
                       )}
                       <button
@@ -754,37 +772,41 @@ export default function PlayersManager({ players, activeWeekId, activeWeekNumber
         <Modal titleId="pick-modal-title" onClose={() => setPickModal(null)}>
           <div className="card p-6 w-full max-w-sm space-y-4" style={{ background: 'var(--surface)' }}>
             <h3 id="pick-modal-title" className="font-display text-2xl" style={{ color: 'var(--ink)' }}>
-              {currentPicks[pickModal.player.id] ? 'Change Pick' : 'Submit Pick'} — {pickModal.player.full_name}
+              {pickAction(pickModal.player.id)} — {pickModal.player.full_name}
             </h3>
             <label>Reason for organizer entry or correction<input aria-label="Reason for organizer entry or correction" value={pickReason} onChange={e=>setPickReason(e.target.value)} maxLength={500}/></label>
-            {currentPicks[pickModal.player.id] && (
+            {modalSaved.length > 0 && (
               <p className="text-xs" style={{ color: 'var(--muted)' }}>
-                Current pick: <span className="font-mono font-bold" style={{ color: 'var(--ink)' }}>{currentPicks[pickModal.player.id]}</span>
+                {elitePair ? 'Current picks' : 'Current pick'}: <span className="font-mono font-bold" style={{ color: 'var(--ink)' }}>{modalSaved.map((pick) => pick.team).join(', ')}</span>
               </p>
             )}
             {activeDate && (
-              <p className="text-sm font-medium" style={{ color: 'var(--ink)' }}>Pick for {longDate(activeDate)}</p>
+              <p className="text-sm font-medium" style={{ color: 'var(--ink)' }}>{elitePair ? 'Two Elite Eight picks, from Saturday or Sunday' : `Pick for ${longDate(activeDate)}`}</p>
             )}
             {(() => {
-              const choices = pickChoices(dayGames, usedTeams[pickModal.player.id] ?? [], currentPicks[pickModal.player.id])
+              const choices = pickChoices(dayGames, usedTeams[pickModal.player.id] ?? [], modalSaved.map((pick) => pick.team))
               if (dayGames.length === 0) {
                 return <p role="status" className="text-sm" style={{ color: 'var(--warning)' }}>There are no games on this day, so there is nothing to pick. Check the schedule.</p>
               }
               return (
-                <div>
-                  <label htmlFor="playersmanager-team" className="eyebrow block mb-1">Team</label>
-                  <select id="playersmanager-team"
-                    value={pickModal.team}
-                    onChange={(e) => setPickModal({ ...pickModal, team: e.target.value })}
-                    className="field w-full px-3 py-2"
-                    style={{ color: 'var(--ink)' }}
-                  >
-                    <option value="">Select team…</option>
-                    {choices.map((c) => (
-                      <option key={c.team} value={c.team}>{c.label}</option>
-                    ))}
-                  </select>
-                  <p className="mt-1 text-xs" style={{ color: 'var(--muted)' }}>Only teams playing this day, and not already used by this entry.</p>
+                <div className="space-y-3">
+                  {pickModal.teams.map((team, slot) => (
+                    <div key={slot}>
+                      <label htmlFor={`playersmanager-team-${slot}`} className="eyebrow block mb-1">{elitePair ? `Team ${slot + 1}` : 'Team'}</label>
+                      <select id={`playersmanager-team-${slot}`}
+                        value={team}
+                        onChange={(e) => setPickModal({ ...pickModal, teams: pickModal.teams.map((old, i) => i === slot ? e.target.value : old) })}
+                        className="field w-full px-3 py-2"
+                        style={{ color: 'var(--ink)' }}
+                      >
+                        <option value="">Select team…</option>
+                        {choices.filter((c) => c.team === team || !pickModal.teams.includes(c.team)).map((c) => (
+                          <option key={c.team} value={c.team}>{c.label}</option>
+                        ))}
+                      </select>
+                    </div>
+                  ))}
+                  <p className="mt-1 text-xs" style={{ color: 'var(--muted)' }}>Only teams playing {elitePair ? 'this weekend' : 'this day'}, and not already used by this entry.</p>
                 </div>
               )
             })()}
@@ -792,10 +814,10 @@ export default function PlayersManager({ players, activeWeekId, activeWeekNumber
             <div className="flex gap-3">
               <button
                 onClick={submitAdminPick}
-                disabled={!pickModal.team || dayGames.length === 0 || submittingPick || pickReason.trim().length<3}
+                disabled={!pickReady || submittingPick}
                 className="btn-primary flex-1 py-2 font-semibold disabled:opacity-50"
               >
-                {submittingPick ? 'Submitting…' : currentPicks[pickModal.player.id] ? 'Change Pick' : 'Submit Pick'}
+                {submittingPick ? 'Submitting…' : pickAction(pickModal.player.id)}
               </button>
               <button
                 onClick={() => setPickModal(null)}

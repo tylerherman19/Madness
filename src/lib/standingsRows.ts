@@ -4,7 +4,6 @@ import type { PickPeriod } from './competition'
 import { brandFor, type TeamBrand, type TeamBrandDirectory } from './teamBrand'
 import { weekdayDay } from './poolTheme'
 import type { PackedAlive, PackedOut, PackedStandings } from './standingsWire'
-import { getDb } from './testMode'
 
 export interface AliveRow {
   id: string
@@ -24,13 +23,6 @@ export interface OutRow {
   teams: string[] // the losing pick(s)
   losing: string | null
   seedTotal: number
-}
-
-// The signed-in player's own pick for the active slate. Theirs to see before lock.
-export async function loadMyTodayTeams(playerId: string | undefined, slateId: string | undefined): Promise<string[]> {
-  if (!playerId || !slateId) return []
-  const { data } = await (await getDb()).from('picks').select('team').eq('player_id', playerId).eq('slate_id', slateId)
-  return (data ?? []).map((pick: { team: string }) => pick.team)
 }
 
 // Standings rows for the Today and Standings pages, packed for the browser

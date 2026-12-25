@@ -2,7 +2,6 @@ import { NextResponse } from 'next/server'
 import { getSession } from '@/lib/session'
 import { getContestCore } from '@/lib/dashboard'
 import { loadMyPicks } from '@/lib/myEntry'
-import { slateDeadline } from '@/lib/deadline'
 import { pickStateOf, pickProgress, type Viewer } from '@/lib/viewerState'
 import { sharedRoundPickQuota } from '@/lib/competition'
 import { haveSignupsClosedCached } from '@/lib/season'
@@ -20,7 +19,6 @@ export async function GET() {
   const [core, picks] = await Promise.all([getContestCore(), loadMyPicks(session.player_id)])
   const slate = core?.slate ?? null
   const me = core?.players.find((player) => player.id === session.player_id)
-  const lock = slate && core ? slateDeadline(slate, core.slateGames) : null
   const viewer: Viewer = {
     name: session.full_name,
     signupsClosed,
@@ -28,8 +26,8 @@ export async function GET() {
       ? pickStateOf({
           hasSlate: !!slate,
           eliminated: me?.status === 'eliminated',
-          locked: lock ? lock <= core.now : false,
-          hasPick: !!slate && picks.some((pick) => pick.slateId === slate.id),
+          locked: core.picksLocked,
+          hasPick: picks.some((pick) => core.pickDays.includes(pick.slateId)),
           ...pickProgress(picks, slate?.id ?? null, core.periods, (round) => sharedRoundPickQuota(core.pool.competition_mode, core.pool.pick_frequency, round as Parameters<typeof sharedRoundPickQuota>[2])),
         })
       : undefined,

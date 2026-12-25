@@ -9,6 +9,6 @@ test('lists only the teams playing, labelled by opponent', () => {
   assert.equal(list.find((c) => c.team === 'WIS')?.label, 'WIS (vs MINN)')
 })
 test('hides used teams but keeps the current pick', () => {
-  assert.deepEqual(pickChoices(games, ['DUKE', 'WIS'], 'WIS').map((c) => c.team), ['MINN', 'UNC', 'WIS'])
+  assert.deepEqual(pickChoices(games, ['DUKE', 'WIS'], ['WIS']).map((c) => c.team), ['MINN', 'UNC', 'WIS'])
 })
 test('no games, no choices', () => assert.deepEqual(pickChoices([], []), []))
