@@ -140,7 +140,7 @@ test('a lost pick response reconciles the saved receipt without a duplicate subm
  await page.getByRole('radio').first().click()
  await page.getByRole('button',{name:'Submit pick'}).first().click()
  const receipt = page.getByRole('complementary', { name: 'Your pick' })
- await expect(receipt.getByText(/^Pick saved:/)).toBeVisible()
+ await expect(page.getByRole('status').filter({ hasText: /^Pick saved:/ })).toHaveCount(1)
  await expect(receipt.getByText(/^Change until /)).toBeVisible()
  expect(posts).toBe(1);expect(reconciled).toBe(true)
  expect((await (await request.get(`${FIXTURE_DB}/picks`)).json()).length).toBe(1)

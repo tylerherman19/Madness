@@ -134,7 +134,7 @@ export default function EliteEightForm({ gameRows, savedPicks, locked: serverLoc
   const button = locked && !uncertain
     ? <Link className={`${s.cta} ${s.ctaQuiet}`} href="/sweat">View picks</Link>
     : <button className={s.cta} type="button" disabled={disabled} title={showHint ? rule : undefined} onClick={() => void submit()}>{label}</button>
-  const notice = message && <p className={error ? s.alert : s.notice} role={error ? 'alert' : 'status'}>{message}</p>
+  const notice = message && !busy && <p className={error ? s.alert : s.notice} role={error ? 'alert' : 'status'}>{message}</p>
   return <div className={s.withDock}>
     <div className={s.pickHeader}>
       <div>
@@ -187,7 +187,7 @@ export default function EliteEightForm({ gameRows, savedPicks, locked: serverLoc
       </div></aside>
     </div>
     <div className={s.dock}>
-      <span aria-live="polite">{error && message ? <small className={s.dockError}>{message}</small> : <small className={s.gray}>{message ? 'Both picks saved' : `${shown.length} of 2 ${locked ? 'saved' : 'picked'}`}</small>}
+      <span role="status">{error && message ? <small className={s.dockError} role="alert">{message}</small> : <small className={s.gray}>{busy ? 'Saving…' : message ? 'Both picks saved' : `${shown.length} of 2 ${locked ? 'saved' : 'picked'}`}</small>}
         <b>{shown.map(name).join(', ') || 'No teams yet'}</b></span>
       {button}
     </div>

@@ -1,4 +1,4 @@
-import { test, expect, type APIRequestContext } from '@playwright/test'
+import { test, expect, type APIRequestContext, type Page } from '@playwright/test'
 import { adminCookie } from './support/admin'
 import { clearEspn, espnEvent, setEspn } from './support/espn'
 
@@ -29,10 +29,11 @@ test('an entry an admin eliminates before lock does not expose its hidden pick; 
 
   const anonymous = await (await playwright.chromium.launch()).newPage({ baseURL })
   const signedIn = await (await playwright.chromium.launch()).newPage({ baseURL, storageState: await request.storageState() })
+  const eliminatedPick = (viewer: Page) => viewer.getByRole('table', { name: 'Eliminated entries' }).getByRole('row', { name: /Other Player/ }).getByText('B', { exact: true }).last()
   for (const viewer of [anonymous, signedIn]) {
     await viewer.goto('/')
     await expect(viewer.getByText('Other Player').first()).toBeVisible()
-    await expect(viewer.locator('body')).not.toContainText(/Picked\s+B\b/)
+    await expect(eliminatedPick(viewer)).toHaveCount(0)
   }
 
   // The day locks and the pick loses: now it is public.
@@ -40,7 +41,7 @@ test('an entry an admin eliminates before lock does not expose its hidden pick; 
   expect((await request.patch(`${FIXTURE_DB}/games?slate_id=eq.${SLATE}`, { data: { result: 'home_win' } })).ok()).toBeTruthy()
   await expect(async () => {
     await anonymous.goto('/')
-    await expect(anonymous.locator('body')).toContainText(/Picked\s+B\b.*lost/, { timeout: 2000 })
+    await expect(eliminatedPick(anonymous)).toBeVisible({ timeout: 2000 })
   }).toPass({ timeout: 30000 })
   await anonymous.context().browser()?.close()
   await signedIn.context().browser()?.close()

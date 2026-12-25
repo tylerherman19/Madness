@@ -64,7 +64,7 @@ test('Test Mode Elite Eight weekend: two picks, one deadline, both must win', as
   await expect(page.getByRole('heading', { name: 'Elite Eight', exact: true })).toBeVisible()
   const submit = page.getByRole('button', { name: 'Submit both picks' })
   await page.getByRole('button', { name: /CONN/ }).click()
-  await expect(page.getByText('1 of 2 picked').locator('visible=true')).toBeVisible()
+  await expect(page.getByRole('complementary', { name: 'Your picks' })).toContainText('Second team')
   await expect(submit).toBeDisabled()
   await page.getByRole('button', { name: /DUKE/ }).click()
   await expect(submit).toBeEnabled()

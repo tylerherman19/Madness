@@ -210,10 +210,10 @@ export default function StandingsTable({
   }
 
   const grouped = sort === 'team'
-  // A search lists every match; otherwise a team starts at its first names.
+  // A search lists every match; otherwise a team starts at its first names, your own entry among them.
   const isOpen = (list: 'alive' | 'out', key: string) => query.trim() !== '' || openGroups.has(`${list}:${key}`)
-  const teamItems = <R,>(list: 'alive' | 'out', groups: Group<R>[]): ListItem<Group<R>, R>[] =>
-    groups.flatMap((group) => groupedItems<Group<R>, R>([group]).slice(0, isOpen(list, group.key) ? undefined : GROUP_ROWS + 1))
+  const teamItems = <R extends { me: boolean },>(list: 'alive' | 'out', groups: Group<R>[]): ListItem<Group<R>, R>[] =>
+    groups.flatMap((group) => groupedItems<Group<R>, R>([{ ...group, rows: [...group.rows].sort((a, b) => Number(b.me) - Number(a.me)) }]).slice(0, isOpen(list, group.key) ? undefined : GROUP_ROWS + 1))
   // The header row is row 1 of each table; compact tables have none.
   const headerRows = compact ? 0 : 1
   const aliveItems: ListItem<Group<AliveRow>, AliveRow>[] = grouped ? teamItems('alive', groupAlive(aliveRows)) : plainItems(aliveRows)

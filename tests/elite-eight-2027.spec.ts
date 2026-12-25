@@ -19,10 +19,9 @@ test('Elite Eight takes both selections together and never saves one', async ({ 
     await expect(submit).toBeDisabled()
     await expect(page.getByRole('button', { name: /SAT-A/ })).toBeEnabled()
     await page.getByRole('button', { name: /SAT-A/ }).click()
-    await expect(page.getByText('1 of 2 picked').locator('visible=true')).toBeVisible()
+    await expect(page.getByRole('complementary', { name: 'Your picks' })).toContainText('Second team')
     await expect(submit).toBeDisabled()
-    await page.locator('[aria-describedby="elite-submit-hint"]').hover()
-    await expect(page.getByRole('tooltip')).toContainText('Submit both before Saturday’s first tip.')
+    await expect(page.getByRole('region', { name: 'Pick two teams, not one' })).toContainText('Submit both before Saturday’s first tip')
     const short = await page.request.post('/api/picks/elite-eight', {
       data: { request_id: crypto.randomUUID(), picks: [{ slate_id: saturday, team: 'SAT-A' }] },
     })
@@ -35,7 +34,7 @@ test('Elite Eight takes both selections together and never saves one', async ({ 
     const rows = await (await request.get(`${fixture}/picks`)).json()
     expect(rows.map((pick: { slate_id: string; team: string }) => [pick.slate_id, pick.team]).sort()).toEqual([[saturday, 'SAT-A'], [sunday, 'SUN-C']])
     await page.reload()
-    await expect(page.getByText('2 of 2 picked').locator('visible=true')).toBeVisible()
+    await expect(page.getByRole('complementary', { name: 'Your picks' })).toContainText(/SAT-A.*SUN-C|SUN-C.*SAT-A/)
   } finally {
     await request.post(`${fixture}/__test/reset`)
   }

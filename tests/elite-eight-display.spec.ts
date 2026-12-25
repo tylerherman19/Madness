@@ -88,16 +88,16 @@ test('a pair counts on both days, on every page', async ({ browser }) => {
   const page = await bothSunday.newPage()
   expect(await pickState(bothSunday)).toBe('submitted')
   await page.goto('/')
-  await expect(page.getByLabel('Your pick')).toContainText('Picks saved')
-  await expect(page.getByLabel('Your pick')).toContainText('DUKE, PUR')
-  await expect(page.getByLabel('Pool scoreboard')).toContainText('3 of 3')
+  await expect(page.getByLabel('Pool and your pick')).toContainText('Picks saved')
+  await expect(page.getByLabel('Pool and your pick')).toContainText('DUKE, PUR')
+  await expect(page.locator('#standings')).toContainText('3 of 3 picks in')
   await page.goto('/sweat')
   await expect(page.getByLabel('Your status')).toContainText('DUKE plays Sunday')
   await expect(page.getByLabel('Your status')).not.toContainText('No pick')
   // Nobody else's standings row names a team before the lock.
   const other = await split.newPage()
   await other.goto('/')
-  await expect(other.locator('#standings')).toContainText('Locked in')
+  await expect(other.locator('#standings')).toContainText('Pick in')
   expect(await other.content()).not.toContain('PUR')
 
   // Saturday, after the lock: still picked, and Sunday's teams stay hidden.
@@ -108,11 +108,11 @@ test('a pair counts on both days, on every page', async ({ browser }) => {
   expect(JSON.parse(board).games.map((g: { homeTeam: string }) => g.homeTeam).sort()).toEqual(['GONZ', 'HOU'])
   expect(board).not.toContain('PUR')
 
-  // Saturday's win is not "Safe" while a Sunday game is left.
+  // Saturday's win does not advance you while a Sunday game is left.
   await final('CONN', 'away')
   await final('ARIZ', 'away')
   await other.goto('/sweat')
-  await expect(other.getByLabel('Your status')).toContainText('You: To play')
+  await expect(other.getByLabel('Your status')).toContainText('To play')
   await expect(other.getByLabel('Your status')).toContainText('DUKE plays Sunday')
   // The finished game's two rows line up, with no box behind the winner.
   const badge = (team: string) => other.locator('article').getByText(team, { exact: true }).last().boundingBox()
@@ -126,14 +126,14 @@ test('a pair counts on both days, on every page', async ({ browser }) => {
   expect(await pickState(bothSaturday)).toBe('locked')
   const sunday = await bothSaturday.newPage()
   await sunday.goto('/')
-  await expect(sunday.getByLabel('Your pick')).toContainText('Picks locked')
-  await expect(sunday.getByLabel('Your pick')).toContainText('CONN, ARIZ')
+  await expect(sunday.getByLabel('Pool and your pick')).toContainText('Picks locked')
+  await expect(sunday.getByLabel('Pool and your pick')).toContainText('CONN, ARIZ')
   await sunday.goto('/sweat')
-  await expect(sunday.getByLabel('Your status')).toContainText('You: Safe')
+  await expect(sunday.getByLabel('Your status')).toContainText('Won. Survive and Advance.')
   await expect(sunday.getByLabel('Your status')).toContainText('CONN won Saturday')
   const overview = await admin.newPage()
   await overview.goto('/admin')
-  await expect(overview.getByText('Everyone alive has picked.')).toBeVisible()
+  await expect(overview.getByText('Everyone alive has picked')).toBeVisible()
   for (const context of [admin, bothSunday, bothSaturday, split]) await context.close()
 })
 
@@ -144,7 +144,7 @@ test('an organizer enters and corrects a pair, and an open form catches up', asy
   await save(one, [[SATURDAY, 'CONN'], [SUNDAY, 'DUKE']])
   const form = await one.newPage()
   await form.goto('/pick')
-  await expect(form.getByText('2 of 2 selected')).toBeVisible()
+  await expect(form.getByText('2 of 2 picked')).toBeVisible()
 
   const page = await admin.newPage()
   await enterPair(page, 'Elite Tester 2', 'Submit Picks', ['HOU', 'AUB'])

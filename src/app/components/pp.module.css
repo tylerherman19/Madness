@@ -252,7 +252,6 @@
 .stRow { display: grid; grid-template-columns: minmax(0, 1fr) 160px 260px; gap: 16px; align-items: center; min-height: 48px; border-bottom: 1px solid var(--pp-line); font-size: var(--pp-text-sm); }
 .stRow > span:first-child { font-size: var(--pp-text-md); font-weight: var(--pp-semibold); }
 .stRow > span:nth-child(2) { font-weight: var(--pp-semibold); }
-.stLabels { min-height: 0; padding: 8px 0; border-bottom-color: var(--pp-line); font-size: var(--pp-text-sm); color: var(--pp-ink-2); }
 .stRow[data-me=true] { padding: 0 10px; border-bottom-color: transparent; background: var(--pp-surface); box-shadow: inset 0 0 0 1px var(--pp-control); }
 .showMore { display: block; width: 100%; min-height: 44px; margin-top: 12px; padding: 0 12px; border: 1px solid var(--pp-control); border-radius: var(--pp-radius-sm); background: var(--pp-surface); color: var(--pp-ink); font: inherit; font-size: var(--pp-text-sm); font-weight: var(--pp-semibold); cursor: pointer; }
 .showMore span { color: var(--pp-ink-2); font-weight: var(--pp-regular); }
@@ -287,7 +286,6 @@
   .split > aside { margin-top: 28px; position: static; }
   .sectionHead { padding-bottom: 6px; }
   .sectionHead h2 { font-size: var(--pp-text-lg); }
-  .sectionHead > span { display: none; }
 
   .bigNum { font-size: var(--pp-text-xl); line-height: 1; }
   .bigSub { font-size: var(--pp-text-xs); color: var(--pp-on-dark-2); }
@@ -444,10 +442,6 @@
 .gridTable thead small { display: block; font-weight: var(--pp-regular); color: var(--pp-ink-2); }
 .gridTable th:first-child { position: sticky; left: 0; z-index: 1; min-width: 150px; background: var(--pp-paper); text-align: left; font-size: var(--pp-text-sm); }
 .gridTable tbody th { font-weight: var(--pp-semibold); }
-@media (max-width: 760px) {
-  /* A long entry name wraps instead of covering the picks. */
-  .gridTable th:first-child { width: 112px; min-width: 112px; max-width: 112px; white-space: normal; overflow-wrap: anywhere; }
-}
 .gridTable tr[data-out=true] th { font-weight: var(--pp-regular); color: var(--pp-ink-2); }
 .gridTable td[data-result=won] { color: var(--pp-green); font-weight: var(--pp-semibold); }
 .gridTable td[data-result=lost] { color: var(--pp-red); font-weight: var(--pp-semibold); }
@@ -612,7 +606,8 @@
   .split > aside { margin-top: 20px; }
   .gameGrid { grid-template-columns: 1fr; }
   .sweatHead { align-items: flex-end; }
-  .gridTable th:first-child { min-width: 132px; max-width: 132px; padding-left: 0; white-space: normal; overflow-wrap: anywhere; line-height: 1.25; }
+  /* A long entry name wraps instead of covering the picks. */
+  .gridTable th:first-child { width: 128px; min-width: 128px; max-width: 128px; padding-left: 0; white-space: normal; overflow-wrap: anywhere; line-height: 1.25; }
   .pickHeader .ctaQuiet { margin-top: 12px; }
 }
 

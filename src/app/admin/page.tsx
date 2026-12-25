@@ -177,11 +177,11 @@ export default async function AdminDashboard() {
         </section>
       )}
 
-      {slate && (
+      {(slate || !!allWeeks?.length) && (
         <section>
           <h2 className="text-xl font-semibold">Change the day</h2>
           <div className="mt-3 flex flex-wrap items-start gap-4">
-            <AdvanceWeekButton currentSlateDate={slate.slate_date} />
+            {slate && <AdvanceWeekButton currentSlateDate={slate.slate_date} />}
             {allWeeks && allWeeks.length > 0 && <SetActiveWeek slates={allWeeks} />}
           </div>
         </section>
