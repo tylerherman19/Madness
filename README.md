@@ -76,7 +76,6 @@ npm run dev
 | `CRON_SECRET` | Authenticates Vercel cron requests |
 | `ALERT_SMS_TO` | Where failure texts and the daily summary go, e.g. `5551234567@tmomail.net` (T-Mobile email-to-SMS). Comma-separate for several. Sent directly in production (see Audit log and failure alerts) |
 | `OPERATIONAL_ALERTS_ENABLED` | `false` stops alert texts in production; `true` allows them outside production |
-| `ODDS_API_KEY` | Optional. The Odds API key for spreads and totals on the schedule; without it the schedule shows no odds |
 | `NEXT_PUBLIC_APP_URL` | Base URL used in links |
 
 ## Database

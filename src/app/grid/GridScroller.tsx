@@ -35,7 +35,6 @@ export default function GridScroller({ laterCount, label, children }: { laterCou
   return (
     <>
       <div className={s.gridTools}>
-        {(more.left || more.right) && <span className={s.small}>Scroll sideways to see every day.</span>}
         {laterCount > 0 && (
           <button type="button" className={s.textButton} aria-expanded={showLater} onClick={() => setShowLater(!showLater)}>
             {showLater ? 'Hide later days' : `Show ${laterCount} later ${laterCount === 1 ? 'day' : 'days'}`}

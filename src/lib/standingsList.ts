@@ -8,6 +8,8 @@ export type SortMode = 'alphabetical' | 'team' | 'seeds'
 
 // How many entries each list renders at first, and how many "Show more" adds.
 export const INITIAL_ROWS = 100
+// A plain list's first look; "Show more" opens the rest.
+export const FIRST_ROWS = 4
 export const ROWS_STEP = 100
 
 const collator = new Intl.Collator(undefined, { sensitivity: 'base' })

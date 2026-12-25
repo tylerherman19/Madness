@@ -53,7 +53,6 @@ interface Props {
   usedList: { team: string; date: string }[]
   savedPicks: SavedPick[]
   requiredPicks: number
-  sharedRound: boolean
   locked: boolean
   teamBrands: TeamBrandDirectory
   serverNow: string
@@ -93,14 +92,11 @@ export default function PickForm({
   usedList,
   savedPicks: initialPicks,
   requiredPicks,
-  sharedRound,
   locked: serverLocked,
   serverNow,
   teamBrands,
   dayLabel,
   dateLabel,
-  titleLabel,
-  tagName,
   resultPending = false,
 }: Props) {
   const router = useRouter()
@@ -132,8 +128,6 @@ export default function PickForm({
     () => gameRows.slice().sort((a, b) => Number(a.timeTbd) - Number(b.timeTbd) || new Date(a.kickoff).getTime() - new Date(b.kickoff).getTime()),
     [gameRows]
   )
-  const teams = games.flatMap((game) => [game.away, game.home])
-  const available = teams.filter((side) => !side.used)
 
   // Latest values for the lock timer, which outlives a render.
   const live = useRef({ selected, lockText, name, submitting })
@@ -280,7 +274,9 @@ export default function PickForm({
           return
         }
         // USE-03: keep the refusal across the refresh and point at what is saved.
-        const text = `${result.error || 'Pick rejected.'} ${name(selected)} was not saved${picks.length ? ' — your saved pick is shown below.' : '.'}`
+        const text = result.error
+          ? `${result.error} ${name(selected)} was not saved${picks.length ? ' — your saved pick is shown below.' : '.'}`
+          : `${name(selected)} didn’t save. Try again.`
         setError(text)
         writeFlash(slateId, 'error', text)
         router.refresh()
@@ -327,7 +323,6 @@ export default function PickForm({
   const gameOf = (team: string | null) => games.find((game) => game.away.team === team || game.home.team === team)
   const shownGame = gameOf(shownTeam)
   const opponent = shownGame ? (shownGame.away.team === shownTeam ? shownGame.home.team : shownGame.away.team) : null
-  const cardLabel = requiredPicks > 1 ? `${dayLabel} · pick ${Math.min(slotIndex, requiredPicks - 1) + 1} of ${requiredPicks}` : `${dayLabel} pick`
   const pickStatus = locked
     ? !picks.length ? 'No pick at lock' : shownPick?.autoAssigned ? 'Auto-assigned at lock' : 'Locked'
     : activeSelection
@@ -367,8 +362,7 @@ export default function PickForm({
     <button type="button" className={`${s.cta} ${s.ctaQuiet}`} onClick={() => startChange(shownPick)}>Change pick</button>
   ) : (
     <>
-      <button type="button" className={s.cta} disabled aria-describedby="submit-hint">Submit pick</button>
-      <p id="submit-hint" className={s.ctaHint}>Choose a team from today’s games to submit.</p>
+      <button type="button" className={s.cta} disabled>Submit pick</button>
     </>
   )
 
@@ -377,8 +371,8 @@ export default function PickForm({
       <div className="sr-only" role="status">{receipt}</div>
       <div className={s.pickHeader}>
         <div>
-          <div className={s.kicker}>{dateLabel} · {titleLabel}</div>
           <h1 className={s.title}>{locked ? 'Your pick' : 'Choose a team'}</h1>
+          <p className={s.subtitle}>{dayLabel}, {dateLabel}</p>
         </div>
         {deadline && (
           <div className={s.lockBox}>
@@ -387,27 +381,23 @@ export default function PickForm({
           </div>
         )}
       </div>
-      <p className={s.availLine}><b>{available.length}</b> of {teams.length} teams available{sharedRound ? ` · ${requiredPicks} picks this round` : ''}</p>
       <div className={s.mobileLock}>
-        <span>{available.length} of {teams.length} teams available</span>
-        {deadline && <span>Locks {lockText} · <b><LockCountdown deadline={deadline} serverNow={serverNow} /></b></span>}
+        {deadline && <><span>Locks at {lockText}</span><b><LockCountdown deadline={deadline} serverNow={serverNow} /></b></>}
       </div>
       {deadlineMoved && !locked && <p role="alert" className={s.alert}>{deadlineMoved}</p>}
       {resultPending && !locked && <p className={s.notice}>Your win is final on the live scoreboard and is being confirmed. You can choose now; saving opens within a minute or two.</p>}
-      {/* On phones this sits just above the fixed bar, beside the button that was tapped. */}
+      {/* On phones the bar at the bottom says this instead, beside the button that was tapped. */}
       {error && <p role="alert" className={`${s.alert} ${s.dockAlert}`}>{error}</p>}
       {notice && !error && <p role="status" className={s.notice}>{notice}</p>}
       {uncertain && <div><button className={s.cta} onClick={()=>void checkReceipt()} disabled={submitting}>Check saved pick</button>{!locked&&<button className={s.cta} onClick={()=>void submit()} disabled={submitting}>Retry same selection</button>}</div>}
 
       <div className={s.split} style={{ marginTop: 24 }}>
         <section aria-label="Today's games" ref={grid}>
-          <div className={s.sectionHead}><h2>Today’s games</h2><span>{games.length} games · {tagName} shown</span></div>
           <div className={s.pickGrid} role="radiogroup" aria-label="Today's teams">
             {games.map((game) => (
               <div className={s.pickGame} key={game.gameId}>
                 <div className={s.pickMeta}>
-                  <span><b>{game.timeTbd ? 'TBD' : tipText(game.kickoff)}</b>{game.tv ? ` · ${game.tv}` : ''}</span>
-                  <span>{game.group ?? ''}</span>
+                  <b>{game.timeTbd ? 'TBD' : tipText(game.kickoff)}</b><span>{game.tv ?? ''}</span>
                 </div>
                 {[game.away, game.home].map((side) => {
                   const { state, note } = sideState(side, game)
@@ -438,7 +428,7 @@ export default function PickForm({
 
         <aside className={s.aside} aria-label="Your pick">
           <div className={s.pickPanel}>
-            <div className={s.asideHead}><h2>Your pick</h2><span className={s.green}>Alive</span></div>
+            <div className={s.asideHead}><h2>Your pick</h2></div>
             {requiredPicks > 1 && (
               <div className={s.slots}>
                 {Array.from({ length: requiredPicks }, (_, index) => {
@@ -459,13 +449,12 @@ export default function PickForm({
               </div>
             )}
             <div className={s.pickCard} data-submitted={submittedView}>
-              <div className={s.cardLabel}>{cardLabel}</div>
               <div className={s.cardTeamRow}>
                 {shownTeam && <TeamLogo team={shownTeam} brands={teamBrands} size={38} />}
-                <div className={s.cardTeam}>{receipt}</div>
+                <div><div className={s.cardTeam}>{teamName ?? pickStatus}</div></div>
               </div>
               {shownGame && opponent && (
-                <div className={s.pickLine}>vs {name(opponent)} · {shownGame.timeTbd ? 'TBD' : tipText(shownGame.kickoff)}{shownGame.tv ? ` · ${shownGame.tv}` : ''}</div>
+                <div className={s.pickLine}>vs {name(opponent)}{shownGame.timeTbd ? '' : ` at ${tipText(shownGame.kickoff)}`}{shownGame.tv ? ` on ${shownGame.tv}` : ''}</div>
               )}
               {changeDeadline && <div className={s.pickLine}>{changeDeadline}</div>}
             </div>
@@ -474,22 +463,18 @@ export default function PickForm({
 
           {usedList.length > 0 && (
             <div className={s.sub}>
-              <h3>Already used</h3>
+              <h3>Teams you’ve used</h3>
               {usedList.map((row) => (
                 <div className={s.usedRow} key={row.team}><span className={s.teamLine}><TeamLogo team={row.team} brands={teamBrands} size={18} /><span>{name(row.team)}</span></span><span>{row.date}</span></div>
               ))}
             </div>
           )}
-          <div className={s.sub}>
-            <h3>Available today</h3>
-            <p className={s.availList}>{available.length ? available.map((side) => name(side.team)).join(', ') : 'None'}</p>
-          </div>
         </aside>
       </div>
 
       <div className={s.dock}>
         <span>
-          {teamName && <small className={activeSelection ? s.amber : s.gray}>{pickStatus}</small>}
+          {error ? <small className={s.dockError} role="alert">{error}</small> : teamName && <small className={s.gray}>{pickStatus}</small>}
           <b>{teamName ?? pickStatus}</b>
         </span>
         {locked ? (

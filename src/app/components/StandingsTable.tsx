@@ -1,10 +1,11 @@
 'use client'
 
-import { useEffect, useMemo, useRef, useState } from 'react'
+import { Fragment, useEffect, useMemo, useRef, useState } from 'react'
 import Link from 'next/link'
 import type { AliveRow, OutRow } from '@/lib/standingsRows'
 import { unpackAlive, unpackOut, type PackedAlive, type PackedOut } from '@/lib/standingsWire'
 import {
+  FIRST_ROWS,
   INITIAL_ROWS,
   ROWS_STEP,
   filterByName,
@@ -30,6 +31,9 @@ interface Group<T> {
   rows: T[]
 }
 
+// Names listed under each team before that team's own "Show more".
+const GROUP_ROWS = 5
+
 export default function StandingsTable({
   alive: packedAlive,
   out: packedOut,
@@ -39,6 +43,8 @@ export default function StandingsTable({
   hiddenUntil: hiddenUntilIso,
   showSeedTotal = false,
   signupsClosed = true,
+  picksIn = null,
+  beforeStart = false,
   compact = false,
 }: {
   alive: (PackedAlive | string)[]
@@ -50,6 +56,9 @@ export default function StandingsTable({
   hiddenUntil: string | null
   showSeedTotal?: boolean
   signupsClosed?: boolean
+  picksIn?: string | null
+  // Before the first lock nobody can be out yet, so the list is just the entries.
+  beforeStart?: boolean
   // The Today page's side column: one status column, no search.
   compact?: boolean
 }) {
@@ -57,6 +66,7 @@ export default function StandingsTable({
   // Seed total lists the highest total first; choosing it again flips the order.
   const [seedLowFirst, setSeedLowFirst] = useState(false)
   const [query, setQuery] = useState('')
+  const [openGroups, setOpenGroups] = useState<ReadonlySet<string>>(new Set())
   const name = (team: string) => teamBrands[team]?.shortName ?? team
   // Rows arrive packed (lib/standingsWire.ts); search, sort and the window all
   // run over every entry once they are expanded.
@@ -77,12 +87,15 @@ export default function StandingsTable({
   // How many entries each list shows. A new search or sort starts over at the
   // first page, derived from the key so no effect has to reset it.
   const limitKey = `${sort}${sort === 'seeds' && seedLowFirst ? '-low' : ''}\u0000${query.trim().toLowerCase()}`
-  const [limits, setLimits] = useState({ key: limitKey, alive: INITIAL_ROWS, out: INITIAL_ROWS })
+  // Search results and the team groups open in full; a plain list starts short.
+  const firstOut = query.trim() ? INITIAL_ROWS : FIRST_ROWS
+  const firstAlive = sort === 'team' ? INITIAL_ROWS : firstOut
+  const [limits, setLimits] = useState({ key: limitKey, alive: firstAlive, out: firstOut })
   // Any sort or search change starts over at the first page (stored, so a
   // later return to an earlier search does not bring back an enlarged window).
-  if (limits.key !== limitKey) setLimits({ key: limitKey, alive: INITIAL_ROWS, out: INITIAL_ROWS })
-  const aliveLimit = limits.key === limitKey ? limits.alive : INITIAL_ROWS
-  const outLimit = limits.key === limitKey ? limits.out : INITIAL_ROWS
+  if (limits.key !== limitKey) setLimits({ key: limitKey, alive: firstAlive, out: firstOut })
+  const aliveLimit = limits.key === limitKey ? limits.alive : firstAlive
+  const outLimit = limits.key === limitKey ? limits.out : firstOut
   // After "Show more", focus moves to the first new row so keyboard and
   // screen-reader position is kept where the list grew.
   const focusRow = useRef<{ list: 'alive' | 'out'; index: number } | null>(null)
@@ -107,8 +120,8 @@ export default function StandingsTable({
         groups.set(key, visible
           ? { key, team: row.teams[0], label: teamsText(row.teams), rows: [] }
           : key === '~none'
-            ? { key, team: null, label: 'No pick yet', tone: s.gray, rows: [] }
-            : { key, team: null, label: hiddenUntil ? `Locked in · hidden until ${hiddenUntil}` : 'Locked in', tone: s.gray, rows: [] })
+            ? { key, team: null, label: hiddenUntil ? 'No pick yet' : 'No pick', tone: s.gray, rows: [] }
+            : { key, team: null, label: hiddenUntil ? 'Pick in' : 'Locked in', tone: s.gray, rows: [] })
       }
       groups.get(key)!.rows.push(row)
     }
@@ -126,9 +139,9 @@ export default function StandingsTable({
 
   const status = (row: AliveRow) =>
     // Neutral unless it's your own missing pick, the one thing to act on.
-    row.status === 'locked' || row.status === 'picked' ? { text: 'Locked in', tone: s.gray }
-      : row.status === 'submitted' ? { text: 'Submitted', tone: s.gray }
-        : row.me ? { text: 'Not submitted', tone: s.amber } : { text: 'No pick yet', tone: s.gray }
+    row.status === 'locked' || row.status === 'picked' ? { text: 'Pick in', tone: s.gray }
+      : row.status === 'submitted' ? { text: 'Pick in', tone: s.gray }
+        : row.me ? { text: 'No pick yet', tone: s.amber } : { text: hiddenUntil ? 'No pick yet' : 'No pick', tone: s.gray }
 
   const sorts: [SortMode, string][] = [['alphabetical', 'Alphabetical'], ['team', 'By team'], ...(showSeedTotal && !compact ? [['seeds', 'Seed total'] as [SortMode, string]] : [])]
 
@@ -145,10 +158,10 @@ export default function StandingsTable({
     const st = status(row)
     const pick = row.teams.length ? (
       <span className={s.teamLine} role="cell">
+        <span>{teamsText(row.teams)}</span>
         <TeamLogo team={row.teams[0]} brands={teamBrands} size={18} />
-        <span>{teamsText(row.teams)}{row.me && row.status === 'submitted' ? ' (submitted)' : ''}</span>
       </span>
-    ) : row.status === 'locked' && hiddenUntil ? <span className={s.hidden} role="cell">Hidden until {hiddenUntil}</span> : <span role="cell" />
+    ) : <span className={st.tone} role="cell">{st.text}</span>
     if (compact) {
       return (
         <div className={s.stRow} data-me={row.me} key={row.id} {...rowProps(index)}>
@@ -158,23 +171,22 @@ export default function StandingsTable({
       )
     }
     return (
-      <div className={s.stRow} data-me={row.me} key={row.id} {...rowProps(index)}>
+      <div className={s.stRow} data-me={row.me} data-grouped={grouped} key={row.id} {...rowProps(index)}>
         <span role="cell">{row.me ? 'You' : row.name}</span>
-        <span className={st.tone} role="cell">{st.text}</span>
         {sort === 'seeds' ? <span role="cell">{row.seedTotal}</span> : grouped ? <span role="cell" /> : pick}
       </div>
     )
   }
 
   const outRow = (row: OutRow, grouped: boolean, index: number) => (
-    <div className={`${s.stRow} ${s.stOut}`} key={row.id} {...rowProps(index)}>
+    <div className={`${s.stRow} ${s.stOut}`} data-grouped={grouped} key={row.id} {...rowProps(index)}>
       <span role="cell">{row.name}</span>
       {compact ? (
         <span className={grouped ? undefined : s.red} role="cell">{grouped ? row.out : row.teams.length ? `${row.out} · ${teamsText(row.teams)}` : row.out}</span>
       ) : (
         <>
-          <span role="cell">{row.out}</span>
-          {sort === 'seeds' ? <span role="cell">{row.seedTotal}</span> : <span className={s.red} role="cell">{grouped ? '' : row.losing ?? 'Out'}</span>}
+          <span role="cell">{row.out?.replace(/^Out /, '')}</span>
+          {sort === 'seeds' ? <span role="cell">{row.seedTotal}</span> : row.teams.length && !grouped ? <span className={s.teamLine} role="cell"><span>{teamsText(row.teams)}</span><TeamLogo team={row.teams[0]} brands={teamBrands} size={18} /></span> : <span role="cell">{grouped ? '' : row.losing ?? ''}</span>}
         </>
       )}
     </div>
@@ -198,10 +210,14 @@ export default function StandingsTable({
   }
 
   const grouped = sort === 'team'
+  // A search lists every match; otherwise a team starts at its first names.
+  const isOpen = (list: 'alive' | 'out', key: string) => query.trim() !== '' || openGroups.has(`${list}:${key}`)
+  const teamItems = <R,>(list: 'alive' | 'out', groups: Group<R>[]): ListItem<Group<R>, R>[] =>
+    groups.flatMap((group) => groupedItems<Group<R>, R>([group]).slice(0, isOpen(list, group.key) ? undefined : GROUP_ROWS + 1))
   // The header row is row 1 of each table; compact tables have none.
   const headerRows = compact ? 0 : 1
-  const aliveItems: ListItem<Group<AliveRow>, AliveRow>[] = grouped ? groupedItems(groupAlive(aliveRows)) : plainItems(aliveRows)
-  const outItems: ListItem<Group<OutRow>, OutRow>[] = grouped ? groupedItems(groupOut(outRows)) : plainItems(outRows)
+  const aliveItems: ListItem<Group<AliveRow>, AliveRow>[] = grouped ? teamItems('alive', groupAlive(aliveRows)) : plainItems(aliveRows)
+  const outItems: ListItem<Group<OutRow>, OutRow>[] = grouped ? teamItems('out', groupOut(outRows)) : plainItems(outRows)
   const aliveWindow = windowItems(aliveItems, aliveLimit, (row) => row.me)
   const outWindow = windowItems(outItems, outLimit, (row) => row.me)
 
@@ -221,9 +237,29 @@ export default function StandingsTable({
     const next = Math.min(ROWS_STEP, remaining)
     return (
       <button type="button" className={s.showMore} onClick={() => showMore(list)}>
-        Show {next} more {label}
-        <span> · {window.rowsShown} of {window.rowsTotal} shown</span>
+        Show {next} more<span className="sr-only"> {label}</span>
       </button>
+    )
+  }
+
+  // After the last name shown for a team that has more.
+  const groupMore = (list: 'alive' | 'out', items: ListItem<Group<AliveRow | OutRow>, AliveRow | OutRow>[], i: number) => {
+    const at = i - GROUP_ROWS
+    const head = grouped && at >= 0 ? items[at] : undefined
+    if (head?.type !== 'head' || isOpen(list, head.group.key)) return null
+    const hidden = head.group.rows.length - GROUP_ROWS
+    if (hidden <= 0) return null
+    return (
+      <div className={s.groupMore} role="row">
+        <span role="cell">
+          <button type="button" className={s.linkButton} onClick={() => {
+            focusRow.current = { list, index: i + 2 + headerRows }
+            setOpenGroups(new Set(openGroups).add(`${list}:${head.group.key}`))
+          }}>
+            Show {hidden} more<span className="sr-only"> with {head.group.label}</span>
+          </button>
+        </span>
+      </div>
     )
   }
 
@@ -261,25 +297,24 @@ export default function StandingsTable({
         {!compact && (
           <label className={s.search}>
             <span>Find an entry</span>
-            <input type="search" value={query} onChange={(event) => setQuery(event.target.value)} placeholder="Name" />
+            <input type="search" value={query} onChange={(event) => setQuery(event.target.value)} placeholder="Find an entry" />
           </label>
         )}
       </div>
       <p className="sr-only" role="status" aria-live="polite" aria-atomic="true">{announcement}</p>
 
       <section className={s.stSection} aria-label="Still alive">
-        <div className={s.stHead}><b>{alive.length}</b><span>still alive</span></div>
+        <div className={s.stHead}><b>{alive.length}</b><span>{beforeStart ? (alive.length === 1 ? 'entry' : 'entries') : 'still alive'}</span>{picksIn && <small>{picksIn}{hiddenUntil ? `, shown at ${hiddenUntil}` : ''}</small>}</div>
         <div ref={aliveTable} role="table" aria-label="Entries still alive" aria-rowcount={aliveItems.length + headerRows}>
           {!compact && (
             <div className={`${s.stRow} ${s.stLabels}`} role="row" aria-rowindex={1}>
               <span role="columnheader" aria-sort={aliveSortAttr('entry')}>Entry</span>
-              <span role="columnheader">Status</span>
               <span role="columnheader" aria-sort={aliveSortAttr('seed')}>{sort === 'seeds' ? 'Seed total' : `${dayLabel} pick`}</span>
             </div>
           )}
           {aliveWindow.pinned && aliveRow(aliveWindow.pinned.row, false, aliveWindow.pinned.position + headerRows)}
           {aliveWindow.shown.map((item, i) =>
-            item.type === 'head' ? groupHead(item.group, i + 1 + headerRows) : aliveRow(item.row, grouped, i + 1 + headerRows)
+            item.type === 'head' ? groupHead(item.group, i + 1 + headerRows) : <Fragment key={item.row.id}>{aliveRow(item.row, grouped, i + 1 + headerRows)}{groupMore('alive', aliveWindow.shown, i)}</Fragment>
           )}
         </div>
         {aliveRows.length === 0 && <p className={s.empty}>No match.</p>}
@@ -294,12 +329,12 @@ export default function StandingsTable({
               <div className={`${s.stRow} ${s.stLabels}`} role="row" aria-rowindex={1}>
                 <span role="columnheader" aria-sort={outSortAttr('entry')}>Entry</span>
                 <span role="columnheader">Out</span>
-                <span role="columnheader" aria-sort={outSortAttr('seed')}>{sort === 'seeds' ? 'Seed total' : 'Losing pick'}</span>
+                <span role="columnheader" aria-sort={outSortAttr('seed')}>{sort === 'seeds' ? 'Seed total' : 'Lost with'}</span>
               </div>
             )}
             {outWindow.pinned && outRow(outWindow.pinned.row, false, outWindow.pinned.position + headerRows)}
             {outWindow.shown.map((item, i) =>
-              item.type === 'head' ? groupHead({ ...item.group, tone: s.red }, i + 1 + headerRows) : outRow(item.row, grouped, i + 1 + headerRows)
+              item.type === 'head' ? groupHead({ ...item.group, tone: undefined }, i + 1 + headerRows) : <Fragment key={item.row.id}>{outRow(item.row, grouped, i + 1 + headerRows)}{groupMore('out', outWindow.shown, i)}</Fragment>
             )}
           </div>
           {outRows.length === 0 && <p className={s.empty}>No match.</p>}

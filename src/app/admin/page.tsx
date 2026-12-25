@@ -4,7 +4,7 @@ import { getAdminSession } from '@/lib/session'
 import { getDb, getEffectiveNow } from '@/lib/testMode'
 import { getSignupCutoff } from '@/lib/season'
 import { getPoolConfig } from '@/lib/pool'
-import { MODE_LABEL, STATUS_LABEL } from '@/lib/competition'
+import { getTeamBrandDirectory } from '@/lib/sharedData'
 import { formatCentralTime } from '@/lib/deadline'
 import { seedTotalsByPlayer } from '@/lib/standings'
 import { loadAll } from '@/lib/seasonData'
@@ -47,7 +47,6 @@ export default async function AdminDashboard() {
   const signupsClosed = signupAnchor ? now >= signupAnchor.cutoff : false
 
   const alive = players?.filter((p: { status: string }) => p.status === 'alive') || []
-  const paid = players?.filter((p: { paid: boolean }) => p.paid) || []
 
   // Internal test accounts shouldn't clutter chase lists
   const realPlayers = (players || []).filter(
@@ -108,281 +107,102 @@ export default async function AdminDashboard() {
       .sort()
   }
 
+  const brands = await getTeamBrandDirectory()
   const stale = staleDay(slate?.slate_date, now)
   const gradedCount = games.filter((g) => g.result !== 'pending').length
 
+  const unpaidNames = unpaidPlayers.map((p: { full_name: string }) => p.full_name).sort()
+  const tournament = pool.competition_mode === 'march-madness'
+  const day = slate ? new Date(`${String(slate.slate_date).slice(0, 10)}T12:00:00`).toLocaleDateString('en-US', { weekday: 'long', month: 'long', day: 'numeric' }) : null
+
   return (
-    <div className="mx-auto max-w-4xl px-4 py-8 space-y-8">
-      {completionError?<p role="alert">Quota completion monitoring unavailable.</p>:completion&&<section className="rounded-xl border border-line p-4"><h2>Required selections</h2><p>{completion.complete} complete · {completion.partial} partial · {completion.missing} missing · {completion.unpaid} unpaid</p><p>Required picks: {completion.requirement?.quota??'No active period'}. Deadline: {completion.requirement?.deadline?formatCentralTime(new Date(completion.requirement.deadline)):'Unknown'}</p><Link href="/admin/picks">Review accepted receipts</Link> · <Link href="/admin/system/integrity">Assignment and grading integrity</Link></section>}
-      {stale.stale && stale.activeDate && <StaleDayBanner activeDate={stale.activeDate} expectedDate={stale.expectedDate} daysBehind={stale.daysBehind} />}
+    <div className="mx-auto max-w-5xl px-4 py-8 space-y-10">
       <div>
-        <h1 className="text-2xl font-bold" style={{ color: 'var(--ink)' }}>Game overview</h1>
-        {slate && (
-          <p className="mt-1" style={{ color: 'var(--muted)' }}>
-            Active: Slate {slate.slate_number} · Season {slate.season_year}
-          </p>
-        )}
+        <h1>Overview</h1>
+        {day && <p className="mt-1 text-muted">{day}{completion?.requirement?.deadline ? `, picks lock ${formatCentralTime(new Date(completion.requirement.deadline)).replace(/^.*?, .*?, /, 'at ')}` : ''}</p>}
       </div>
-
-      {/* Competition format, up front. Everything a player sees — the
-          terminology, the seeds, the schedule grouping — follows from it, so
-          the dashboard should never leave an admin guessing which mode the
-          pool is in. Format and status are separate facts and are shown as
-          such. */}
-      <div className="rounded-xl border border-line bg-surface p-4 flex flex-wrap items-center gap-x-6 gap-y-2">
-        <div>
-          <p className="text-muted text-xs font-medium uppercase tracking-wide">Competition Format</p>
-          <p className="mt-0.5 font-semibold text-ink">{MODE_LABEL[pool.competition_mode]}</p>
-        </div>
-        <div>
-          <p className="text-muted text-xs font-medium uppercase tracking-wide">Pool Status</p>
-          <p className="mt-0.5 font-semibold text-ink">{STATUS_LABEL[pool.status]}</p>
-        </div>
-        <div>
-          <p className="text-muted text-xs font-medium uppercase tracking-wide">Pool</p>
-          <p className="mt-0.5 font-semibold text-ink">{pool.name} · {pool.season_year}</p>
-        </div>
-        <Link
-          href="/admin/config"
-          className="ml-auto rounded-lg border border-line px-3 py-1.5 text-xs font-semibold text-ink hover:bg-line"
-        >
-          Pool Configuration →
-        </Link>
-      </div>
-
-      <div className="rounded-xl border border-line bg-surface p-4">
-        <p className="text-muted text-xs font-medium uppercase tracking-wide mb-2">Signups</p>
-        {!signupAnchor ? (
-          <>
-            <p className="text-success font-medium">Open — no cutoff yet</p>
-          </>
-        ) : (
-          <>
-            <p className={`font-medium ${signupsClosed ? 'text-danger' : 'text-success'}`}>
-              {signupsClosed ? 'Closed' : 'Open'} — {signupsClosed ? 'closed' : 'closes'} {formatCentralTime(signupAnchor.cutoff)}
-            </p>
-          </>
-        )}
-      </div>
-
-      <div className="grid grid-cols-2 gap-4 sm:grid-cols-4">
-        <StatCard label="Total Players" value={players?.length || 0} />
-        <StatCard label="Paid" value={`${paid.length}/${players?.length || 0}`} />
-        <StatCard label="Still Alive" value={alive.length} color="text-success" />
-        <StatCard label="Picks This Slate" value={`${pickCount}/${alive.length}`} />
-      </div>
-
-      <section className="rounded-xl border border-line bg-surface overflow-hidden">
-        <div className="border-b border-line px-4 py-4 sm:px-5">
-          <div className="flex flex-wrap items-end justify-between gap-2">
-            <div>
-              <h2 className="text-base font-semibold text-ink">Seed totals</h2>
-            </div>
-            {pool.competition_mode !== 'march-madness' && (
-              <span className="text-xs text-muted">Starts with March Madness picks</span>
-            )}
-          </div>
-        </div>
-
-        {seedLeaderboard.length === 0 ? (
-          <p className="px-4 py-5 text-sm text-muted sm:px-5">No players have joined yet.</p>
-        ) : (
-          <>
-            <div className="divide-y divide-line sm:hidden">
-              {seedLeaderboard.map((player, index) => (
-                <div key={player.id} className="flex items-center gap-3 px-4 py-3">
-                  <span className="w-6 shrink-0 text-center text-xs font-semibold text-muted">
-                    {index + 1}
-                  </span>
-                  <div className="min-w-0 flex-1">
-                    <p className="truncate text-sm font-medium text-ink">{player.full_name}</p>
-                    <p className="mt-0.5 text-xs text-muted">
-                      {player.seededPicks} seeded pick{player.seededPicks === 1 ? '' : 's'} ·{' '}
-                      {player.status === 'alive' ? 'Alive' : 'Out'}
-                    </p>
-                  </div>
-                  <div className="text-right">
-                    <p className="text-xl font-bold tabular-nums text-ink">{player.seedTotal}</p>
-                    <p className="text-xs text-muted">seed total</p>
-                  </div>
-                </div>
-              ))}
-            </div>
-
-            <div className="hidden overflow-x-auto sm:block">
-              <table className="w-full text-sm">
-                <thead>
-                  <tr className="border-b border-line text-left text-xs text-muted">
-                    <th className="w-14 px-5 py-2.5 font-medium">Rank</th>
-                    <th className="px-4 py-2.5 font-medium">Player</th>
-                    <th className="px-4 py-2.5 font-medium">Status</th>
-                    <th className="px-4 py-2.5 text-right font-medium">Seeded picks</th>
-                    <th className="px-5 py-2.5 text-right font-medium">Seed total</th>
-                  </tr>
-                </thead>
-                <tbody className="divide-y divide-line">
-                  {seedLeaderboard.map((player, index) => (
-                    <tr key={player.id}>
-                      <td className="px-5 py-3 text-muted tabular-nums">{index + 1}</td>
-                      <td className="px-4 py-3 font-medium text-ink">{player.full_name}</td>
-                      <td className="px-4 py-3">
-                        <span className={player.status === 'alive' ? 'text-success' : 'text-danger'}>
-                          {player.status === 'alive' ? 'Alive' : 'Out'}
-                        </span>
-                      </td>
-                      <td className="px-4 py-3 text-right text-muted tabular-nums">
-                        {player.seededPicks}
-                      </td>
-                      <td className="px-5 py-3 text-right text-base font-bold text-ink tabular-nums">
-                        {player.seedTotal}
-                      </td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
-          </>
-        )}
-      </section>
-
+      {completionError && <p role="alert" className="text-danger">Pick counts are unavailable. Refresh to try again.</p>}
+      {stale.stale && stale.activeDate && <StaleDayBanner activeDate={stale.activeDate} expectedDate={stale.expectedDate} daysBehind={stale.daysBehind} />}
       {!slate && (
-        <div className="rounded-xl border border-warning/40 bg-surface p-4">
-          <p className="text-warning font-medium">No active slate set.</p>
-          <p className="text-muted text-sm mt-1">
-            Go to <Link href="/admin/schedule" className="text-accent-strong underline">Schedule</Link> to load days from ESPN.
-          </p>
-        </div>
-      )}
-      {slate && (
-        <AdvanceWeekButton currentSlateDate={slate.slate_date} />
+        <p className="text-warning">No day is active. <Link href="/admin/schedule" className="underline">Load the schedule</Link></p>
       )}
 
       {slate && (
-        <div className="grid gap-4 sm:grid-cols-2">
-          {/* Pick distribution */}
-          <div className="rounded-xl border border-line bg-surface p-4">
-            <p className="text-muted text-xs font-medium uppercase tracking-wide mb-3">
-              Slate {slate.slate_number} Pick Distribution
-            </p>
-            {pickDistribution.length === 0 ? (
-              <p className="text-muted text-sm">No picks yet.</p>
-            ) : (
-              <table className="w-full text-sm">
-                <tbody>
-                  {pickDistribution.map(({ team, count, pct }) => (
-                    <tr key={team} className="border-b border-line last:border-0">
-                      <td className="py-1.5">
-                        <span className="font-mono font-bold text-ink">{team}</span>
-                      </td>
-                      <td className="py-1.5 text-right text-ink">{count}</td>
-                      <td className="py-1.5 text-right text-muted w-16">{pct.toFixed(0)}%</td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            )}
-          </div>
-
-          {/* Missing picks */}
-          <div className="rounded-xl border border-line bg-surface p-4">
-            <p className="text-muted text-xs font-medium uppercase tracking-wide mb-3">
-              Haven&apos;t Picked Yet ({notPickedYet.length})
-            </p>
-            {notPickedYet.length === 0 ? (
-              <p className="text-success text-sm">Everyone alive has picked.</p>
-            ) : (
+        <div className="grid gap-x-12 gap-y-10 md:grid-cols-2">
+          <section>
+            <h2 className="text-xl font-semibold">{notPickedYet.length ? `${notPickedYet.length} of ${alive.length} still need a pick` : 'Everyone alive has picked'}</h2>
+            {notPickedYet.length > 0 && (
               <>
-                <p className="text-sm text-ink leading-relaxed">{notPickedYet.join(', ')}</p>
-                <Link href="/admin/email" className="inline-block mt-3 text-xs text-accent-strong underline">
-                  Email these players
-                </Link>
+                <p className="mt-2 leading-relaxed text-ink">{notPickedYet.join(', ')}</p>
+                <Link href="/admin/email" className="btn-primary mt-4 px-5">Email these players</Link>
               </>
             )}
-          </div>
+          </section>
+          <section>
+            <h2 className="text-xl font-semibold">{unpaidNames.length ? `${unpaidNames.length} of ${realPlayers.length} haven’t paid` : 'Everyone has paid'}</h2>
+            {unpaidNames.length > 0 && <p className="mt-2 leading-relaxed text-ink">{unpaidNames.join(', ')}</p>}
+          </section>
 
-          {/* Games / results status */}
-          <div className="rounded-xl border border-line bg-surface p-4">
-            <p className="text-muted text-xs font-medium uppercase tracking-wide mb-3">
-              Slate {slate.slate_number} Games ({gradedCount}/{games.length} graded)
-            </p>
-            {games.length === 0 ? (
-              <p className="text-muted text-sm">No games entered.</p>
-            ) : (
-              <ul className="space-y-1.5 text-sm">
-                {games.map((g) => (
-                  <li key={g.id} className="flex items-center justify-between">
-                    <span className="font-mono text-ink">
-                      {g.away_team} @ {g.home_team}
-                    </span>
-                    <ResultBadge result={g.result} home={g.home_team} away={g.away_team} />
-                  </li>
-                ))}
-              </ul>
-            )}
-          </div>
-
-          {/* Unpaid */}
-          <div className="rounded-xl border border-line bg-surface p-4">
-            <p className="text-muted text-xs font-medium uppercase tracking-wide mb-3">
-              Unpaid Players ({unpaidPlayers.length})
-            </p>
-            {unpaidPlayers.length === 0 ? (
-              <p className="text-success text-sm">Everyone has paid.</p>
-            ) : (
-              <p className="text-sm text-ink leading-relaxed">
-                {unpaidPlayers.map((p: { full_name: string }) => p.full_name).sort().join(', ')}
-              </p>
-            )}
-          </div>
+          <section>
+            <h2 className="text-xl font-semibold">{gradedCount === games.length && games.length ? 'All games graded' : `${games.length - gradedCount} games to grade`}</h2>
+            <ul className="mt-2">
+              {games.map((g) => (
+                <li key={g.id} className="flex min-h-9 items-center justify-between gap-4">
+                  <span>{brands[g.away_team]?.shortName ?? g.away_team} at {brands[g.home_team]?.shortName ?? g.home_team}</span>
+                  <ResultBadge result={g.result} home={brands[g.home_team]?.shortName ?? g.home_team} away={brands[g.away_team]?.shortName ?? g.away_team} />
+                </li>
+              ))}
+            </ul>
+          </section>
+          <section>
+            <h2 className="text-xl font-semibold">Picks so far</h2>
+            <ul className="mt-2">
+              {pickDistribution.map(({ team, count }) => (
+                <li key={team} className="flex min-h-9 items-center justify-between gap-4"><span>{brands[team]?.shortName ?? team}</span><b className="font-semibold tnum">{count}</b></li>
+              ))}
+              {pickDistribution.length === 0 && <li className="text-muted">No picks yet.</li>}
+            </ul>
+          </section>
         </div>
       )}
 
-      {/* Data export */}
-      <div className="rounded-xl border border-line bg-surface p-4">
-        <p className="text-muted text-xs font-medium uppercase tracking-wide mb-3">Data Export</p>
-        <div className="flex flex-wrap gap-3">
-          <a
-            href="/api/admin/export?type=players"
-            className="rounded-lg border border-line bg-surface px-4 py-2 text-sm font-semibold text-ink hover:bg-line transition-colors"
-          >
-            Export Players CSV
-          </a>
-          <a
-            href="/api/admin/export?type=picks"
-            className="rounded-lg border border-line bg-surface px-4 py-2 text-sm font-semibold text-ink hover:bg-line transition-colors"
-          >
-            Export Picks CSV
-          </a>
+      {tournament && (
+        <section>
+          <h2 className="text-xl font-semibold">Seed totals</h2>
+          <ol className="mt-2 md:columns-2 md:gap-12">
+            {seedLeaderboard.filter((p) => p.status === 'alive').slice(0, 20).map((player) => (
+              <li key={player.id} className="flex min-h-9 items-center justify-between gap-4"><span className="truncate">{player.full_name}</span><b className="font-semibold tnum">{player.seedTotal}</b></li>
+            ))}
+          </ol>
+        </section>
+      )}
+
+      {slate && (
+        <section>
+          <h2 className="text-xl font-semibold">Change the day</h2>
+          <div className="mt-3 flex flex-wrap items-start gap-4">
+            <AdvanceWeekButton currentSlateDate={slate.slate_date} />
+            {allWeeks && allWeeks.length > 0 && <SetActiveWeek slates={allWeeks} />}
+          </div>
+        </section>
+      )}
+
+      <section>
+        <h2 className="text-xl font-semibold">Export</h2>
+        <div className="mt-3 flex flex-wrap gap-3">
+          <a href="/api/admin/export?type=players" className="btn-secondary px-5">Players (CSV)</a>
+          <a href="/api/admin/export?type=picks" className="btn-secondary px-5">Picks (CSV)</a>
         </div>
-      </div>
-
-      {allWeeks && allWeeks.length > 0 && <SetActiveWeek slates={allWeeks} />}
-
+        {signupAnchor && <p className="mt-6 text-sm text-muted">Sign-ups {signupsClosed ? 'closed' : 'close'} {formatCentralTime(signupAnchor.cutoff)}.</p>}
+      </section>
     </div>
   )
 }
 
 function ResultBadge({ result, home, away }: { result: string; home: string; away: string }) {
-  if (result === 'pending') return <span className="text-xs text-warning">pending</span>
-  if (result === 'void') return <span className="text-xs text-warning">voided</span>
-  if (result === 'home_win') return <span className="text-xs font-semibold text-success">{home} won</span>
-  if (result === 'away_win') return <span className="text-xs font-semibold text-success">{away} won</span>
-  return <span className="text-xs font-semibold text-danger">tie</span>
-}
-
-function StatCard({
-  label,
-  value,
-  color = 'text-ink',
-}: {
-  label: string
-  value: string | number
-  color?: string
-}) {
-  return (
-    <div className="rounded-xl border border-line bg-surface p-4 text-center">
-      <p className="text-muted text-xs font-medium uppercase tracking-wide">{label}</p>
-      <p className={`mt-1 text-2xl font-bold ${color}`}>{value}</p>
-    </div>
-  )
+  if (result === 'home_win') return <span className="font-semibold text-ink">{home} won</span>
+  if (result === 'away_win') return <span className="font-semibold text-ink">{away} won</span>
+  if (result === 'void') return <span className="text-warning">Voided</span>
+  if (result !== 'pending') return <span className="font-semibold text-danger">Tie</span>
+  return <span className="text-muted">Not graded</span>
 }

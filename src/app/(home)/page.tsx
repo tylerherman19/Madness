@@ -3,7 +3,6 @@ import Link from 'next/link'
 import { pageMetadata } from '@/lib/site'
 import { getContestCore, getContestStandings, type ContestCore } from '@/lib/dashboard'
 import { haveSignupsClosedCached } from '@/lib/season'
-import { getContestState } from '@/lib/contestState'
 import { getSession } from '@/lib/session'
 import { getPoolConfig } from '@/lib/pool'
 import { getEffectiveNow } from '@/lib/testMode'
@@ -13,7 +12,7 @@ import { loadMyPicks, type MyPick } from '@/lib/myEntry'
 import { buildTimeline } from '@/lib/timeline'
 import { brandFor } from '@/lib/teamBrand'
 import { capabilitiesFor, sharedRoundPickQuota } from '@/lib/competition'
-import { dayDate, eventLabel, pickDayTitle } from '@/lib/poolTheme'
+import { dayTitle, longDate } from '@/lib/poolTheme'
 import PoolShell from '../components/PoolShell'
 import ContestRefresh from '../components/ContestRefresh'
 import LockCountdown from '../components/LockCountdown'
@@ -38,12 +37,11 @@ export default async function Today() {
   // Your own picks are read as soon as the session is known, alongside the
   // pool's data rather than after it.
   const sessionRead = getSession()
-  const [data, closed, session, allMyPicks, contest, refreshProps] = await Promise.all([
+  const [data, closed, session, allMyPicks, refreshProps] = await Promise.all([
     getContestCore(),
     haveSignupsClosedCached(),
     sessionRead,
     sessionRead.then((current) => (current ? loadMyPicks(current.player_id) : [])),
-    getContestState(),
     getContestRefreshProps('board'),
   ])
   // The standings are built from shared entries kept in memory, so they are
@@ -80,6 +78,9 @@ export default async function Today() {
 
   const alive = data?.aliveCount ?? 0
   const total = data?.totalPlayers ?? 0
+  // Before the first game: the pool is open but the first pick day has not locked. contest.started
+  // is not used here: in March Madness it stays false until the 1st Round is graded.
+  const beforeStart = dayNumber === 1 && !locked
   const submitted = data?.picksMade ?? 0
   const eliminatedBySlate = new Map<number, number>()
   for (const player of data?.players ?? []) {
@@ -101,7 +102,7 @@ export default async function Today() {
           : locked
             ? { text: todayPicks.length === 1 ? 'Pick locked' : 'Picks locked', tone: s.gray }
             : progress.made < progress.required
-              ? { text: `${progress.made} of ${progress.required} picks saved — make pick ${progress.made + 1}`, tone: s.amber }
+              ? { text: `${progress.made} of ${progress.required} picks saved`, tone: s.amber }
               : { text: todayPicks.length === 1 ? 'Pick saved' : 'Picks saved', tone: s.gray }
   const myTeamText = todayPicks.map((p) => name(p.team)).join(', ')
   // The same names the header uses for the same actions.
@@ -113,15 +114,14 @@ export default async function Today() {
     : pick === 'eliminated' || pick === 'locked'
       ? { href: '/sweat', label: 'View picks' }
       : { href: '/pick', label: pick === 'submitted' ? 'Change pick' : pick === 'partial' ? `Make pick ${progress.made + 1}` : 'Make your pick' }
-  const entryDeadline = pickLockIso && me && (pick === 'open' || pick === 'submitted' || pick === 'partial')
-    ? <>{pick === 'submitted' ? 'Change until' : 'Picks lock at'} <LocalTime iso={pickLockIso} /></>
-    : null
 
   const standingsProps = {
     dayLabel: period ? `Day ${dayNumber}` : 'Today',
     hiddenUntil: slate && !revealed ? lockIso : null,
     showSeedTotal: capabilitiesFor(mode).showSeedTotal,
     signupsClosed: closed,
+    beforeStart,
+    picksIn: slate && !locked ? `${submitted} of ${alive} picks in` : null,
   }
 
   return (
@@ -136,58 +136,42 @@ export default async function Today() {
     >
       <ContestRefresh {...refreshProps} deadline={lockIso} serverNow={now.toISOString()} refreshPersonalOnFocus={!!session} />
       <ScrollToHash />
-      <div className={s.kicker}>{period ? `${dayDate(period.date)} · ` : ''}{eventLabel(mode, pool.season_year)}</div>
-      <h1 className={s.title}>{period ? pickDayTitle(period.round, period.date, dayNumber) : 'No games scheduled'}</h1>
+      <h1 className={s.title}>{!period ? 'No games scheduled' : beforeStart ? 'Picks are open' : dayTitle(period.round, dayNumber)}</h1>
+      {period && <p className={s.subtitle}>{beforeStart ? `First games ${longDate(period.date)}` : longDate(period.date)}</p>}
       {!data && <p role="status" className={s.notice}>Pool data is unavailable. Refresh to try again.</p>}
 
-      <section className={s.scoreboard} aria-label="Pool scoreboard">
-        <div className={s.scoreCell}>
-          {contest && !contest.started
-            ? <><span className={s.bigNum}>{total}</span><span className={s.bigSub}> registered</span></>
-            : <><span className={s.bigNum}>{alive}</span><span className={s.bigSub}> alive of {total}</span></>}
+      <section className={s.hero} aria-label={session && entryState ? 'Pool and your pick' : 'Pool'}>
+        {session && entryState && total > 0 && (
+          <p className={s.heroAlive}><b className={s.bigNum}>{alive}</b> <span className={s.bigSub}>{beforeStart ? (alive === 1 ? 'entry' : 'entries') : `alive of ${total}`}</span></p>
+        )}
+        <div className={s.heroMain}>
+          {!session || !entryState ? (
+            <b className={s.heroTeam}>{beforeStart ? `${total} entries so far` : `${alive} of ${total} still alive`}</b>
+          ) : (
+            <>
+              {myTeamText && todayPicks.length === 1 && <TeamLogo team={todayPicks[0].team} brands={brands} size={44} />}
+              <span>
+                <b className={`${s.heroTeam} ${!myTeamText && !locked ? s.clockSoon : ''}`}>{myTeamText || entryState.text}</b>
+                {myTeamText && <small className={s.heroNote}>{entryState.text}</small>}
+              </span>
+            </>
+          )}
         </div>
-        <div className={s.scoreCell}><div className={s.cellLabel}>Eliminated</div><div className={s.cellValue}>{data?.eliminatedCount ?? 0}</div></div>
-        <div className={s.scoreCell}>
-          <div className={s.cellLabel}>Picks submitted</div>
-          <div className={s.cellValue}>{submitted} <small>of {alive}</small></div>
-          <div className={s.meter}><span style={{ width: `${alive ? (submitted / alive) * 100 : 0}%` }} /></div>
-        </div>
-        <div className={s.scoreCell}>
-          <div className={s.cellLabel}>{entryDeadline ? 'Time to lock' : pickLockIso ? <>Locks<span className={s.liveExtra}> at first tip,</span> <LocalTime iso={pickLockIso} /></> : 'Lock time'}</div>
-          <div className={s.cellValue}>{pickLockIso ? <LockCountdown deadline={pickLockIso} serverNow={now.toISOString()} soonClassName={s.clockSoon} /> : 'TBD'}</div>
-        </div>
+        {pickLockIso && !locked && (
+          <div className={s.heroLock}>
+            <small className={s.heroNote}>Locks at <LocalTime iso={pickLockIso} /></small>
+            <LockCountdown deadline={pickLockIso} serverNow={now.toISOString()} className={s.heroClock} soonClassName={s.clockSoon} />
+          </div>
+        )}
+        {session
+          ? action && <Link className={s.cta} href={action.href}>{action.label}</Link>
+          : <Link className={s.cta} href={closed ? '/login' : '/signup'}>{closed ? 'Log in' : 'Join pool'}</Link>}
       </section>
 
-      {session && entryState && action ? (
-        <section className={s.entryStrip} aria-label="Your pick">
-          <span>
-            {myTeamText ? (
-              <>
-                <small className={entryState.tone}>{entryState.text}</small>
-                <span className={s.cardTeamRow}>
-                  {todayPicks.length === 1 && <TeamLogo team={todayPicks[0].team} brands={brands} size={30} />}
-                  <b className={s.cardTeam}>{myTeamText}</b>
-                </span>
-              </>
-            ) : (
-              <b className={`${s.cardTeam} ${entryState.tone}`}>{entryState.text}</b>
-            )}
-            {entryDeadline && <small className={s.gray}>{entryDeadline}</small>}
-          </span>
-          <Link className={s.cta} href={action.href}>{action.label}</Link>
-        </section>
-      ) : !session ? (
-        <section className={s.entryStrip} aria-label="Your entry">
-          <span><b className={s.cardTeam}>Your entry</b>{!closed && <small className={s.gray}>Entry is $25 via Venmo to @griffinsell.</small>}</span>
-          {!closed && <Link className={`${s.cta} ${s.ctaQuiet}`} href="/signup">Join pool</Link>}
-          <Link className={s.cta} href="/login">Log in</Link>
-        </section>
-      ) : null}
-
-      {timeline.length > 1 && <SurvivalTimeline columns={timeline} max={timelineMax} />}
+      {timeline.length > 1 && !beforeStart && <SurvivalTimeline columns={timeline} max={timelineMax} />}
 
       <section id="standings" className={s.homeSection} aria-label="Standings">
-        <div className={s.sectionHead}><h2>Standings</h2><span>{period ? `Through day ${dayNumber}` : ''}</span></div>
+        <div className={s.sectionHead}><h2>Standings</h2></div>
         {data && ready ? (
           <StandingsBlock standings={ready.standings} core={data} meId={session?.player_id} myTeams={todayPicks.map((p) => p.team)} {...standingsProps} />
         ) : data ? (
@@ -214,6 +198,8 @@ type StandingsTableProps = {
   hiddenUntil: string | null
   showSeedTotal: boolean
   signupsClosed: boolean
+  beforeStart: boolean
+  picksIn: string | null
 }
 
 function StandingsBlock({ standings, core, meId, myTeams, ...table }: StandingsTableProps & { standings: StandingRow[] | null }) {

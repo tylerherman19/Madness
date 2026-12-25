@@ -14,12 +14,12 @@ test('Elite Eight takes both selections together and never saves one', async ({ 
       data: { email: 'player+test@example.test', password: 'FixturePass123!' },
     })).ok()).toBeTruthy()
     await page.goto('/pick')
-    await expect(page.getByRole('heading', { name: 'Elite Eight picks' })).toBeVisible()
+    await expect(page.getByRole('heading', { name: 'Elite Eight', exact: true })).toBeVisible()
     const submit = page.getByRole('button', { name: 'Submit both picks' })
     await expect(submit).toBeDisabled()
     await expect(page.getByRole('button', { name: /SAT-A/ })).toBeEnabled()
     await page.getByRole('button', { name: /SAT-A/ }).click()
-    await expect(page.getByText('1 of 2 selected')).toBeVisible()
+    await expect(page.getByText('1 of 2 picked').locator('visible=true')).toBeVisible()
     await expect(submit).toBeDisabled()
     await page.locator('[aria-describedby="elite-submit-hint"]').hover()
     await expect(page.getByRole('tooltip')).toContainText('Submit both before Saturday’s first tip.')
@@ -35,7 +35,7 @@ test('Elite Eight takes both selections together and never saves one', async ({ 
     const rows = await (await request.get(`${fixture}/picks`)).json()
     expect(rows.map((pick: { slate_id: string; team: string }) => [pick.slate_id, pick.team]).sort()).toEqual([[saturday, 'SAT-A'], [sunday, 'SUN-C']])
     await page.reload()
-    await expect(page.getByText('2 of 2 selected')).toBeVisible()
+    await expect(page.getByText('2 of 2 picked').locator('visible=true')).toBeVisible()
   } finally {
     await request.post(`${fixture}/__test/reset`)
   }

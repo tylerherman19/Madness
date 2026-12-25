@@ -13,7 +13,6 @@ import { brandsFor } from '@/lib/teamBrand'
 import { getTeamBrandDirectory } from '@/lib/sharedData'
 import ScheduleBoard from './ScheduleBoard'
 import { fetchDayScoreboard, eventCompetitors, toEspnDate, isTimeTbd, parseRound } from '@/lib/espn'
-import { fetchNcaabOdds, matchOdds, type GameOdds } from '@/lib/odds'
 
 export const revalidate = 3600
 
@@ -35,7 +34,6 @@ export interface ScheduleGame {
   round: TournamentRound | null
   region: string | null
   tv: string | null
-  odds?: GameOdds | null
 }
 
 export interface ScheduleDay {
@@ -197,28 +195,16 @@ function byTip(a: ScheduleGame, b: ScheduleGame): number {
   return new Date(a.kickoff).getTime() - new Date(b.kickoff).getTime()
 }
 
-export const metadata = pageMetadata('Game Schedule', 'See the current college basketball schedule, game times, and informational odds for the Pick and Pray pool.', '/schedule', true)
+export const metadata = pageMetadata('Game Schedule', 'See the current college basketball schedule and game times for the Pick and Pray pool.', '/schedule', true)
 
 export default async function SchedulePage() {
   const pool = await getPoolConfig()
-  const [{ days }, teamBrands, odds] = await Promise.all([getScheduleData(pool.competition_mode), getTeamBrandDirectory(), fetchNcaabOdds()])
-  const enriched = days.map((day) => ({
-    ...day,
-    games: day.games.map((game) => ({
-      ...game,
-      odds: matchOdds(
-        odds,
-        [teamBrands[game.homeAbbr]?.name ?? '', teamBrands[game.homeAbbr]?.shortName ?? '', game.homeAbbr],
-        [teamBrands[game.awayAbbr]?.name ?? '', teamBrands[game.awayAbbr]?.shortName ?? '', game.awayAbbr],
-        game.kickoff
-      ),
-    })),
-  }))
+  const [{ days }, teamBrands] = await Promise.all([getScheduleData(pool.competition_mode), getTeamBrandDirectory()])
   // Only the teams on the schedule, not ESPN's whole directory.
   const brands = brandsFor(days.flatMap((day) => day.games.flatMap((game) => [game.homeAbbr, game.awayAbbr])), teamBrands)
   return (
     <PoolShell mode={pool.competition_mode} seasonYear={pool.season_year}>
-      <ScheduleBoard days={enriched} brands={brands} tournament={capabilitiesFor(pool.competition_mode).showSeeds} sandbox={await isTestMode()} />
+      <ScheduleBoard days={days} brands={brands} tournament={capabilitiesFor(pool.competition_mode).showSeeds} sandbox={await isTestMode()} />
     </PoolShell>
   )
 }

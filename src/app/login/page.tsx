@@ -8,12 +8,9 @@ export default async function LoginPage() {
   return (
     <AuthShell
       title="Log in"
-      description="Use the email and password you chose when you joined."
       links={[
         <Link key="forgot" href="/forgot-pin">Forgot your password?</Link>,
-        closed
-          ? <span key="closed">Sign-ups are closed for this season.</span>
-          : <span key="join">New to the pool? <Link href="/signup">Join the pool</Link></span>,
+        !closed && <span key="join">New to the pool? <Link href="/signup">Join the pool</Link></span>,
       ]}
     >
       <LoginForm />

@@ -38,16 +38,20 @@ function rulesFor(pool: PoolConfig): { title: string; text: string }[] {
   return [
     { title: 'Entry fee', text: '$25 per entry. Pay by Venmo to @griffinsell.' },
     { title: 'One pick a day', text: onePick },
-    { title: 'Win and advance', text: 'If your team wins, you survive and pick again on the next pick day.' },
-    { title: 'Lose and you’re out', text: 'If your team loses, your entry is eliminated for the rest of the pool.' },
-    { title: 'Picks stay hidden', text: 'Nobody can see anyone else’s pick until the first game of the day tips\u00a0off.' },
-    { title: 'Change until lock', text: 'You can change your pick as many times as you like before the first tip. Only your last submitted pick counts.' },
+    { title: 'Win or go home', text: 'If your team wins, you pick again on the next pick day. If it loses, your entry is out.' },
+    { title: 'Change until lock', text: 'Change your pick as often as you like before the first tip. Everyone’s picks stay hidden until then.' },
     { title: 'No repeats', text: reuse },
     { title: 'Missed the lock', text: missed },
     { title: 'Last one standing', text: endgame },
   ]
 }
 
+// The whole game in a breath. The full rules sit behind "All rules".
+function shortRules(pool: PoolConfig): string {
+  const perRound = capabilitiesFor(pool.competition_mode).showTournamentRounds && pool.pick_frequency === 'tournament-round'
+  const reuse = pool.team_reuse_rule === 'unlimited' ? '' : pool.team_reuse_rule === 'once-per-round' ? ', each team once a round' : ', each team only once'
+  return `$25 to enter. Pick ${perRound ? 'your teams each round' : 'one team a day'}${reuse}. If your team loses, you’re out. The last one standing wins.`
+}
 
 // The pool rules, shown at the bottom of the Today page.
 export default function RulesSection({ pool }: { pool: PoolConfig }) {
@@ -55,19 +59,21 @@ export default function RulesSection({ pool }: { pool: PoolConfig }) {
   return (
     <section id="rules" className={s.rulesSection} aria-labelledby="rules-title">
       <div className={s.sectionHead}><h2 id="rules-title">Rules</h2></div>
-      {/* Two columns on a computer, read down: the first half on the left. */}
       {pool.final_result?.winners?.length ? <p><strong>Winner{pool.final_result.winners.length === 1 ? '' : 's'}:</strong>{' '}
         {pool.final_result.winners.map(winner => winner.name + ' (' + winner.seed_total + ' seed points)').join(', ')}
-        {pool.final_result.winners.length > 1 ? ' · Split pot' : ' · Full pot'}
+        {pool.final_result.winners.length > 1 ? ', split pot' : ', full pot'}
       </p> : null}
-      <ol className={s.ruleList} style={{ '--rows': Math.ceil(rules.length / 2) } as React.CSSProperties}>
-        {rules.map((rule, index) => (
+      <p className={s.ruleShort}>{shortRules(pool)}</p>
+      <details className={s.ruleAll}>
+      <summary>All rules</summary>
+      <ul className={s.ruleList}>
+        {rules.map((rule) => (
           <li key={rule.title}>
-            <span>{index + 1}</span>
             <div><h3>{rule.title}</h3><p>{rule.text}</p></div>
           </li>
         ))}
-      </ol>
+      </ul>
+      </details>
     </section>
   )
 }

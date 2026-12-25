@@ -8,7 +8,7 @@ import { getDb, isTestMode } from '@/lib/testMode'
 import { loadMyPicks } from '@/lib/myEntry'
 import type { Game } from '@/types'
 import { brandsFor } from '@/lib/teamBrand'
-import { dayDate, pickDayTitle, weekdayLong } from '@/lib/poolTheme'
+import { dayTitle, longDate, weekdayLong } from '@/lib/poolTheme'
 
 // The board polls /api/sweat on its own; the shell is per request because it
 // shows the signed-in player's own pick.
@@ -57,7 +57,7 @@ export default async function SweatPage() {
         teamBrands={brands}
         myPicks={myPicks}
         sandbox={sandbox}
-        kicker={period ? `${dayDate(period.date)} · ${pickDayTitle(period.round, period.date, dayNumber)}` : ''}
+        kicker={period ? `${dayTitle(period.round, dayNumber)}, ${longDate(period.date)}` : ''}
       />
     </PoolShell>
   )

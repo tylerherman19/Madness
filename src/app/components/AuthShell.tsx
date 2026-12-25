@@ -1,7 +1,6 @@
 'use client'
 
 import SiteHeader from './SiteHeader'
-import TrustFooter from './TrustFooter'
 import s from './pp.module.css'
 
 // Log in, sign up and password screens: one narrow column with the form
@@ -53,7 +52,6 @@ export default function AuthShell({
           )}
         </section>
       </main>
-      <TrustFooter />
     </>
   )
 }
