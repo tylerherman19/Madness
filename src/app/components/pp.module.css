@@ -401,13 +401,9 @@
 
 /* ---------------------------------------------------------------- loading */
 
-.loadBand { border-radius: var(--pp-radius); background: var(--pp-head); }
-.loadHead { padding-bottom: 10px; border-bottom: 2px solid var(--pp-ink); }
-.loadRow { display: grid; grid-template-columns: 120px minmax(0, 1fr) minmax(0, 1fr); gap: 16px; align-items: center; min-height: 52px; border-bottom: 1px solid var(--pp-line); }
-@media (max-width: 760px) {
-  .loadRow { grid-template-columns: 70px minmax(0, 1fr); }
-  .loadRow > :nth-child(3) { display: none; }
-}
+/* Bones on charcoal panels. */
+.hero :global(.skeleton), .youBar :global(.skeleton), .lockBox :global(.skeleton), .mobileLock :global(.skeleton) { background: var(--pp-on-dark-line); }
+.hero :global(.skeleton)::after, .youBar :global(.skeleton)::after, .lockBox :global(.skeleton)::after, .mobileLock :global(.skeleton)::after { background: linear-gradient(90deg, transparent, var(--pp-on-dark-line), transparent); }
 
 /* Standings: team groups and the compact list on Today */
 .teamGroup { display: flex; align-items: center; gap: 8px; padding: 16px 0 6px; border-bottom: 1px solid var(--pp-line); }
@@ -433,7 +429,6 @@
 /* Positioned, so hidden screen-reader text in the cells scrolls with them
    instead of making the whole page wider than a phone. */
 .gridWrap { position: relative; overflow-x: auto; border-top: 2px solid var(--pp-ink); }
-.gridWrap:not([data-show-later=true]) [data-later=true] { display: none; }
 .gridTable [data-current=true] { background: var(--pp-fill); }
 .gridTable thead th[data-current=true] { color: var(--pp-ink); box-shadow: inset 0 -2px 0 var(--pp-ink); }
 .gridTable { width: 100%; border-collapse: collapse; font-size: var(--pp-text-sm); }

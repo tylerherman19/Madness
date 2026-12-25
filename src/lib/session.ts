@@ -65,7 +65,9 @@ export async function createAdminSession(): Promise<void> {
   })
 }
 
-export const getSession = cache(async (): Promise<SessionPayload | null> => {
+// The player cookie's contents once its signature, purpose and environment
+// check out. Says nothing about whether the session is still valid.
+const readSignedSession = cache(async () => {
   const cookieStore = await cookies()
   const token = cookieStore.get(SESSION_COOKIE)?.value
   if (!token) return null
@@ -75,16 +77,35 @@ export const getSession = cache(async (): Promise<SessionPayload | null> => {
     // session is invisible in production and vice versa.
     if ((payload.test_mode === true) !== (await isTestMode())) return null
     if (payload.purpose !== 'player' || typeof payload.player_id !== 'string' || typeof payload.credential_version !== 'string') return null
+    return { token, payload, playerId: payload.player_id, credentialVersion: payload.credential_version }
+  } catch {
+    return null
+  }
+})
+
+// Who the signed cookie says this is, for starting that player's own reads
+// while getSession() checks that the session has not been revoked. NOT
+// authentication: whatever it leads to must be thrown away unless getSession()
+// then returns the same player.
+export async function getUnverifiedPlayerId(): Promise<string | null> {
+  return (await readSignedSession())?.playerId ?? null
+}
+
+export const getSession = cache(async (): Promise<SessionPayload | null> => {
+  const signed = await readSignedSession()
+  if (!signed) return null
+  const { token, payload } = signed
+  try {
     const db = await getDb()
     // Independent checks, read together: both must pass.
     const [revoked, { data: player, error }] = await Promise.all([
       isRevoked(token),
-      db.from('players').select('pin_hash').eq('id', payload.player_id).maybeSingle(),
+      db.from('players').select('pin_hash').eq('id', signed.playerId).maybeSingle(),
     ])
     if (revoked) return null
     if (error || !player) return null
     const expected = Buffer.from(credentialVersion(player.pin_hash))
-    const actual = Buffer.from(payload.credential_version)
+    const actual = Buffer.from(signed.credentialVersion)
     if (actual.length !== expected.length || !timingSafeEqual(actual, expected)) return null
     return payload as unknown as SessionPayload
   } catch {
@@ -92,7 +113,8 @@ export const getSession = cache(async (): Promise<SessionPayload | null> => {
   }
 })
 
-export async function getAdminSession(): Promise<boolean> {
+// Once per render: the admin layout and the page inside it both ask.
+export const getAdminSession = cache(async (): Promise<boolean> => {
   const cookieStore = await cookies()
   const token = cookieStore.get(ADMIN_COOKIE)?.value
   if (!token) return false
@@ -105,7 +127,7 @@ export async function getAdminSession(): Promise<boolean> {
   } catch {
     return false
   }
-}
+})
 
 export async function deleteSession(): Promise<void> {
   const cookieStore = await cookies()

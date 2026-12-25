@@ -17,13 +17,13 @@ export default async function PlayersPage() {
   if (!isAdmin) redirect('/admin/login')
   const supabase = await getDb()
 
-  const { data: players } = await allRows(supabase
-    .from('players')
-    .select('id, full_name, email, phone, venmo_handle, paid, status, elimination_slate, elimination_reason')
-    .order('status')
-    .order('full_name'))
-
-  const [{ data: slates }, pool] = await Promise.all([
+  const [{ data: players }, allPicks, { data: slates }, pool] = await Promise.all([
+    allRows(supabase
+      .from('players')
+      .select('id, full_name, email, phone, venmo_handle, paid, status, elimination_slate, elimination_reason')
+      .order('status')
+      .order('full_name')),
+    loadAll<{ player_id: string; team: string }>(supabase, 'picks', 'player_id, team'),
     supabase.from('slates').select('id, slate_number, slate_date, is_active').order('slate_date'),
     getPoolConfig(supabase),
   ])
@@ -33,15 +33,13 @@ export default async function PlayersPage() {
   const elitePair = !!activeSlate && !!elite2027Window(pool, activeSlate.slate_date, slates ?? [])
   const dayOf = Object.fromEntries((slates ?? []).map((slate) => [slate.id, weekdayLong(slate.slate_date)]))
 
-  const { data: picksData } = activeSlate
-    ? await allRows(supabase.from('picks').select('id,player_id,team,updated_at').in('slate_id', pickDays))
-    : { data: [] }
+  const [{ data: picksData }, { data: dayGames }] = activeSlate
+    ? await Promise.all([
+        allRows(supabase.from('picks').select('id,player_id,team,updated_at').in('slate_id', pickDays)),
+        supabase.from('games').select('slate_id, home_team, away_team').in('slate_id', pickDays).order('tip_time'),
+      ])
+    : [{ data: [] }, { data: [] }]
 
-  const { data: dayGames } = activeSlate
-    ? await supabase.from('games').select('slate_id, home_team, away_team').in('slate_id', pickDays).order('tip_time')
-    : { data: [] }
-
-  const allPicks = await loadAll<{ player_id: string; team: string }>(supabase, 'picks', 'player_id, team')
   const weeksSurvived: Record<string, number> = {}
   const usedTeams: Record<string, string[]> = {}
   for (const p of allPicks || []) {

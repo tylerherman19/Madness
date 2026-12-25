@@ -24,6 +24,16 @@ export function Bone({
   )
 }
 
+// A bar inside a line of text: put it in the element whose words it stands in
+// for, and the line keeps that text's own height at every screen size.
+export function Line({ w, className = '' }: { w: number | string; className?: string }) {
+  return (
+    <span style={{ display: 'block' }} aria-hidden="true">
+      {'\u200b'}<span className={`skeleton ${className}`} style={{ display: 'inline-block', width: w, height: '.75em', verticalAlign: 'baseline' }} />
+    </span>
+  )
+}
+
 // Wraps a skeleton layout: announces one polite status message and hides the
 // bones themselves from assistive tech.
 export function SkeletonRegion({ label, children, className }: { label: string; children: ReactNode; className?: string }) {

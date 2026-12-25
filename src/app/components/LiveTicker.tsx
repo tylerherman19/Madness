@@ -19,7 +19,20 @@ const MAX_FLICK = 3400 // px/s cap so a violent swipe still stays readable
 const HOLD_TIMEOUT = 90 // ms of stillness before release that cancels the throw
 const KEY_NUDGE = 420 // px/s impulse from one arrow key press
 const WHEEL_GAIN = 14 // px/s of velocity carried per px of wheel delta
-const MIN_COPIES = 3
+const MIN_COPIES = 2
+
+// Where the strip is, kept between pages: every page draws its own ticker, and
+// picking up here makes it look like one that never left.
+const strip = { offset: 0, velocity: CRUISE, width: 0, copies: MIN_COPIES }
+let lastSandbox: boolean | undefined
+// Whether this browser is in test mode, once a page has said so.
+export const lastSandboxMode = () => lastSandbox
+
+// The ticker on loading screens: the one the last page showed, still moving.
+// On the first page of a visit there is none yet, so it holds the space.
+export function CarriedTicker() {
+  return lastSandbox === undefined ? <TickerSkeleton /> : <LiveTicker sandbox={lastSandbox} />
+}
 
 type Drag = {
   active: boolean
@@ -33,17 +46,19 @@ export default function LiveTicker({ label, sandbox = false }: { label?: string 
   const viewerZone = useViewerTimeZone()
   const [paused, setPaused] = useState(false)
   const [reduceMotion, setReduceMotion] = useState(false)
-  const [copyCount, setCopyCount] = useState(MIN_COPIES)
+  const [copyCount, setCopyCount] = useState(strip.copies)
 
   const viewport = useRef<HTMLDivElement>(null)
   const track = useRef<HTMLDivElement>(null)
   const sequence = useRef<HTMLDivElement>(null)
 
-  const sequenceWidth = useRef(0)
-  const offset = useRef(0)
-  const velocity = useRef(CRUISE)
+  const sequenceWidth = useRef(strip.width)
+  const offset = useRef(strip.offset)
+  const velocity = useRef(strip.velocity)
   const cruising = useRef(true)
   const drag = useRef<Drag>({ active: false, pointerId: -1, lastX: 0, lastAt: 0 })
+
+  useEffect(() => { lastSandbox = sandbox }, [sandbox])
 
   useEffect(() => {
     const query = window.matchMedia('(prefers-reduced-motion: reduce)')
@@ -70,7 +85,9 @@ export default function LiveTicker({ label, sandbox = false }: { label?: string 
       const width = unit.getBoundingClientRect().width
       if (!width) return
       sequenceWidth.current = width
-      setCopyCount(Math.max(MIN_COPIES, Math.ceil((scroller.clientWidth + width) / width) + 1))
+      strip.width = width
+      strip.copies = Math.max(MIN_COPIES, Math.ceil((scroller.clientWidth + width) / width))
+      setCopyCount(strip.copies)
     }
 
     measure()
@@ -81,8 +98,8 @@ export default function LiveTicker({ label, sandbox = false }: { label?: string 
   }, [data])
 
   useEffect(() => {
-    const strip = track.current
-    if (!strip) return
+    const element = track.current
+    if (!element) return
 
     let frame = 0
     let last = 0
@@ -92,7 +109,9 @@ export default function LiveTicker({ label, sandbox = false }: { label?: string 
       // One sequence is indistinguishable from the next, so folding the offset
       // back into [0, width) keeps the strip endless without any visible jump.
       if (width > 0) offset.current = ((offset.current % width) + width) % width
-      strip.style.transform = `translate3d(${-offset.current}px, 0, 0)`
+      strip.offset = offset.current
+      strip.velocity = velocity.current
+      element.style.transform = `translate3d(${-offset.current}px, 0, 0)`
     }
 
     const tick = (now: number) => {

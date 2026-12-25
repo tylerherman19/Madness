@@ -32,10 +32,10 @@ export default async function AdminHistoryPage() {
   const isAdmin = await getAdminSession()
   if (!isAdmin) redirect('/admin/login')
   const supabase = await getDb()
-  const allTeams = await getTeamAbbrs(supabase)
-  const pool = await getPoolConfig(supabase)
 
-  const [{ data: slates }, { data: games }, { data: picks }, { data: players }] = await Promise.all([
+  const [allTeams, pool, { data: slates }, { data: games }, { data: picks }, { data: players }] = await Promise.all([
+    getTeamAbbrs(supabase),
+    getPoolConfig(supabase),
     supabase.from('slates').select('id, slate_number, slate_date, season_year, is_active').order('slate_number'),
     loadAll<GameRow>(supabase, 'games', 'id, slate_id, home_team, away_team, result, tip_time, round_label')
       .then((data) => ({ data: data.sort((a, b) => a.tip_time.localeCompare(b.tip_time)) })),

@@ -12,18 +12,11 @@ export default async function SchedulePage() {
   if (!isAdmin) redirect('/admin/login')
   const supabase = await getDb()
 
-  const { data: slates } = await supabase
-    .from('slates')
-    .select('*')
-    .order('slate_date')
-
-  const { data: activeSlate } = await supabase
-    .from('slates')
-    .select('*')
-    .eq('is_active', true)
-    .single()
-
-  const teams = await getTeamAbbrs(supabase)
+  const [{ data: slates }, { data: activeSlate }, teams] = await Promise.all([
+    supabase.from('slates').select('*').order('slate_date'),
+    supabase.from('slates').select('*').eq('is_active', true).single(),
+    getTeamAbbrs(supabase),
+  ])
 
   let games: Game[] = []
   if (activeSlate) {

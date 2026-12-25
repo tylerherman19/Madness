@@ -14,23 +14,19 @@ export default async function ResultsPage() {
   if (!isAdmin) redirect('/admin/login')
   const supabase = await getDb()
 
-  const { data: activeSlate } = await supabase
-    .from('slates')
-    .select('*')
-    .eq('is_active', true)
-    .single()
+  const [{ data: activeSlate }, attention] = await Promise.all([
+    supabase.from('slates').select('*').eq('is_active', true).single(),
+    getResultsAttention(supabase),
+  ])
 
   let games: Game[] = []
   let pendingEliminations = 0
   if (activeSlate) {
-    const { data } = await supabase
-      .from('games')
-      .select('*')
-      .eq('slate_id', activeSlate.id)
-      .order('tip_time')
+    const [{ data }, { data: pickRows }] = await Promise.all([
+      supabase.from('games').select('*').eq('slate_id', activeSlate.id).order('tip_time'),
+      allRows(supabase.from('picks').select('player_id,team,players(status)').eq('slate_id',activeSlate.id)),
+    ])
     games = data || []
-
-    const { data: pickRows } = await allRows(supabase.from('picks').select('player_id,team,players(status)').eq('slate_id',activeSlate.id))
     const picks = (pickRows || []).map((p) => ({
       playerId:p.player_id,
       team: p.team as string,
@@ -38,8 +34,6 @@ export default async function ResultsPage() {
     }))
     pendingEliminations = countPendingEliminations(picks, games)
   }
-
-  const attention = await getResultsAttention(supabase)
 
   return (
     <div className="mx-auto max-w-4xl px-4 py-8 space-y-6">

@@ -11,10 +11,8 @@ export default async function AdminLayout({
 }: {
   children: React.ReactNode
 }) {
-  const isAdmin = await getAdminSession()
-  const testMode = await isTestMode()
-  // The season's accent, the same as the pool pages.
-  const pool = await getPoolConfig()
+  // The pool gives the season's accent, the same as the pool pages.
+  const [isAdmin, testMode, pool] = await Promise.all([getAdminSession(), isTestMode(), getPoolConfig()])
 
   // Allow /admin/login without auth
   // (Next.js will still render the layout for /admin/login — handle in the page)

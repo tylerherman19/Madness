@@ -1,5 +1,6 @@
 import type { Metadata } from 'next'
 import { Saira_Condensed, Source_Sans_3 } from 'next/font/google'
+import { preconnect } from 'react-dom'
 import './globals.css'
 import { siteUrl, socialImage } from '@/lib/site'
 import SiteAnalytics from './components/SiteAnalytics'
@@ -20,6 +21,8 @@ export const metadata: Metadata = {
 }
 
 export default function RootLayout({ children }: { children: React.ReactNode }) {
+  // Every team logo comes from here; connect before the first one is asked for.
+  preconnect('https://a.espncdn.com')
   return (
     <html lang="en" data-scroll-behavior="smooth" className={`${saira.variable} ${source.variable}`}>
       <body className="min-h-full antialiased">

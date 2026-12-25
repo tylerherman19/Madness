@@ -10,7 +10,8 @@ import { buildPickPeriods, capabilitiesFor, type PickPeriod } from '@/lib/compet
 import type { Game } from '@/types'
 import { loadAll, loadGamesForSlates, loadPicksForSlates, seasonYearOf } from '@/lib/seasonData'
 import PoolShell from '@/app/components/PoolShell'
-import TeamLogo from '@/app/components/TeamLogo'
+import { brandsFor } from '@/lib/teamBrand'
+import { packCell, packRow } from '@/lib/gridWire'
 import { getTeamBrandDirectory } from '@/lib/sharedData'
 import { roundShort, weekdayDay } from '@/lib/poolTheme'
 import s from '@/app/components/pp.module.css'
@@ -160,7 +161,6 @@ export default async function GridPage() {
   // Today's column, and the days after the next one, which start hidden.
   const activeIndex = slates.findIndex((w) => w.is_active)
   const laterFrom = activeIndex === -1 ? slates.length : activeIndex + 2
-  const isLater = (index: number) => index >= laterFrom
   const laterCount = Math.max(0, slates.length - laterFrom)
 
   const teamBrands = await getTeamBrandDirectory()
@@ -168,6 +168,20 @@ export default async function GridPage() {
     const period = periodById[slateId]
     return (caps.showTournamentRounds && roundShort(period?.round)) || `Day ${index + 1}`
   }
+
+  const columns = slates.map((w, index) => ({
+    label: index === activeIndex ? 'Today' : columnLabel(w.id, index),
+    date: periodById[w.id] ? weekdayDay(periodById[w.id].date) : '',
+  }))
+  const shownTeams = new Set<string>()
+  const rows = withStats.map((player) => packRow(player.full_name, player.status === 'eliminated', slates.map((w) => {
+    const teams = pickMap[player.id]?.[w.id] ?? []
+    const revealed = isRevealed(w.id)
+    if (revealed) for (const team of teams) shownTeams.add(team)
+    const outcomes = resultMap[player.id]?.[w.id] ?? []
+    return packCell(teams, revealed, outcomes.includes('lost') ? 'lost' : outcomes.length > 0 && outcomes.every((result) => result === 'won') ? 'won' : 'pending')
+  })))
+  const brands = brandsFor([...shownTeams], teamBrands)
 
   return (
     <PoolShell mode={mode} seasonYear={pool.season_year}>
@@ -182,51 +196,7 @@ export default async function GridPage() {
       {slates.length === 0 ? (
         <p className={s.notice}>No pick days scheduled yet.</p>
       ) : (
-        <GridScroller laterCount={laterCount} label="Every entry's picks by day">
-          <table className={s.gridTable}>
-            <thead>
-              <tr>
-                <th scope="col">Entry</th>
-                {slates.map((w, index) => (
-                  <th scope="col" key={w.id} data-current={index === activeIndex || undefined} data-later={isLater(index) || undefined}>
-                    {index === activeIndex ? 'Today' : columnLabel(w.id, index)}
-                    <small>{periodById[w.id] ? weekdayDay(periodById[w.id].date) : ''}</small>
-                  </th>
-                ))}
-              </tr>
-            </thead>
-            <tbody>
-              {withStats.length === 0 && (
-                <tr><td colSpan={slates.length + 1} className={s.gridEmpty}>No entries yet.</td></tr>
-              )}
-              {withStats.map((player) => (
-                <tr key={player.id} data-out={player.status === 'eliminated'}>
-                  <th scope="row">{player.full_name}</th>
-                  {slates.map((w, index) => {
-                    const at = { 'data-current': index === activeIndex || undefined, 'data-later': isLater(index) || undefined }
-                    const teams = pickMap[player.id]?.[w.id] ?? []
-                    if (!teams.length) return <td key={w.id} {...at} className={s.gridNone} aria-label={index <= activeIndex && player.status === 'alive' ? 'No pick' : undefined}>{index === activeIndex && player.status === 'alive' ? '–' : ''}</td>
-                    if (!isRevealed(w.id)) return <td key={w.id} {...at} className={s.gridNone}>Pick in</td>
-                    const outcomes = resultMap[player.id]?.[w.id] ?? []
-                    const outcome: Outcome = outcomes.includes('lost')
-                      ? 'lost'
-                      : outcomes.length > 0 && outcomes.every((result) => result === 'won')
-                        ? 'won'
-                        : 'pending'
-                    return (
-                      <td key={w.id} {...at} data-result={outcome}>
-                        {teams.map((team) => (
-                          <span className={s.teamLine} key={team}><TeamLogo team={team} brands={teamBrands} size={18} />{team}</span>
-                        ))}
-                        {outcome !== 'pending' && <span className="sr-only">, {outcome}</span>}
-                      </td>
-                    )
-                  })}
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </GridScroller>
+        <GridScroller columns={columns} rows={rows} brands={brands} activeIndex={activeIndex} laterCount={laterCount} label="Every entry's picks by day" />
       )}
       {slates.length > 0 && <p className={s.small} style={{ marginTop: 12 }}>Red picks lost. Today’s picks show when they lock.</p>}
     </PoolShell>
