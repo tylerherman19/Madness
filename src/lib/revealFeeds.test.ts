@@ -111,6 +111,7 @@ function harness(route: string, { now, events, testMode = false }: { now: Date; 
     '@/lib/livePolling': livePolling,
     '@/lib/feedRules': feedRules,
     '@/lib/operationPolicy': operationPolicy,
+    '@/lib/march2027': march2027,
   }
   const { GET } = load(route, dependencies) as { GET: (request: unknown) => Promise<Response> }
   return {

@@ -101,6 +101,11 @@ export function weekdayShort(date: string): string {
   return noon(date).toLocaleDateString('en-US', { weekday: 'short' })
 }
 
+// "Friday"
+export function weekdayLong(date: string): string {
+  return noon(date).toLocaleDateString('en-US', { weekday: 'long' })
+}
+
 // "Thu Mar 18"
 export function weekdayMonthDay(date: string): string {
   return dayDate(date).replace(',', '')
@@ -111,17 +116,7 @@ export function weekdayMonthDay(date: string): string {
 export function pickDayTitle(round: string | null | undefined, date: string, dayNumber: number): string {
   const title = roundTitle(round)
   if (title) return `${title}, Day ${dayNumber}`
-  return `${noon(date).toLocaleDateString('en-US', { weekday: 'long' })} slate, Day ${dayNumber}`
-}
-
-const CT = 'America/Chicago'
-
-// "11:10 AM", in the pool's own timezone.
-export function tipTime(iso: string | null | undefined): string {
-  if (!iso) return 'TBD'
-  const d = new Date(iso)
-  if (isNaN(d.getTime())) return 'TBD'
-  return d.toLocaleTimeString('en-US', { timeZone: CT, hour: 'numeric', minute: '2-digit' })
+  return `${weekdayLong(date)} slate, Day ${dayNumber}`
 }
 
 // The number shown next to a team: its bracket seed in the tournament, its AP

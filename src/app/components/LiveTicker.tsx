@@ -5,6 +5,8 @@ import s from './pp.module.css'
 import TeamLogo from './TeamLogo'
 import { TickerSkeleton } from './PageSkeletons'
 import { useLiveScores } from './useLiveScores'
+import { useViewerTimeZone } from './LocalTime'
+import { formatClock } from '@/lib/deadline'
 
 // The ticker is one continuous velocity, never a stop-and-restart. Left alone it
 // cruises; a swipe injects velocity; friction relaxes that velocity back toward
@@ -28,6 +30,7 @@ type Drag = {
 
 export default function LiveTicker({ label, sandbox = false }: { label?: string | null; sandbox?: boolean }) {
   const { data, settled } = useLiveScores(sandbox)
+  const viewerZone = useViewerTimeZone()
   const [paused, setPaused] = useState(false)
   const [reduceMotion, setReduceMotion] = useState(false)
   const [copyCount, setCopyCount] = useState(MIN_COPIES)
@@ -152,7 +155,7 @@ export default function LiveTicker({ label, sandbox = false }: { label?: string 
     game.state === 'pre'
       ? game.timeTbd
         ? 'TBD'
-        : new Date(game.kickoff).toLocaleString('en-US', { timeZone: 'America/Chicago', hour: 'numeric', minute: '2-digit' })
+        : formatClock(game.kickoff, viewerZone, false)
       : game.state === 'post'
         ? 'Final'
         : game.statusText

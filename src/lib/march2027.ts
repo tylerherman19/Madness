@@ -40,3 +40,16 @@ export function elite2027Window<T extends { id: string; slate_date: string; lock
   const days = slates.filter(d => isElite2027Date(d.slate_date))
   return { saturday: days.find(d => d.slate_date === ELITE_2027_SATURDAY), ids: new Set(days.map(d => d.id)) }
 }
+
+// The game days whose picks answer "has this entry picked?" for the active
+// day: both Elite Eight days in 2027 (one pair, one deadline), otherwise just
+// the active day itself.
+export function currentPickDays(
+  pool: Pick<PoolConfig, 'season_year' | 'competition_mode'>,
+  slate: { id: string; slate_date: string } | null,
+  slates: { id: string; slate_date: string }[],
+): string[] {
+  if (!slate) return []
+  const others = [...(elite2027Window(pool, slate.slate_date, slates)?.ids ?? [])].filter(id => id !== slate.id)
+  return [slate.id, ...others]
+}
