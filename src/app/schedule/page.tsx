@@ -12,7 +12,7 @@ import {
 import { brandsFor } from '@/lib/teamBrand'
 import { getTeamBrandDirectory } from '@/lib/sharedData'
 import ScheduleBoard from './ScheduleBoard'
-import { fetchDayScoreboard, eventCompetitors, toEspnDate, isTimeTbd, parseRound } from '@/lib/espn'
+import { fetchDayScoreboard, eventCompetitors, toEspnDate, isTimeTbd, parseRound, seedOf } from '@/lib/espn'
 
 export const revalidate = 3600
 
@@ -111,8 +111,8 @@ async function fetchEspnDay(day: Date): Promise<ScheduleGame[]> {
       games.push({
         homeAbbr,
         awayAbbr,
-        homeSeed: teams.home.curatedRank?.current ?? null,
-        awaySeed: teams.away.curatedRank?.current ?? null,
+        homeSeed: seedOf(teams.home),
+        awaySeed: seedOf(teams.away),
         kickoff: event.date,
         timeTbd: isTimeTbd(event),
         round: normalizeRound(roundLabel),
