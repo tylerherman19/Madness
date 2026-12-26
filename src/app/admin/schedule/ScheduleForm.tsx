@@ -2,6 +2,7 @@
 
 import { useState } from 'react'
 import { useRouter } from 'next/navigation'
+import { centralDate } from '@/lib/staleDay'
 import type { Game, Slate } from '@/types'
 import { TONE_TEXT_CLASS, type StatusMessage } from '../statusTone'
 
@@ -31,10 +32,6 @@ function addDays(iso: string, n: number): string {
   return new Date(d.getTime() + n * 86_400_000).toISOString().slice(0, 10)
 }
 
-function today(): string {
-  return new Date().toISOString().slice(0, 10)
-}
-
 // A college season labelled 2027 runs November 2026 through early April 2027
 // (the championship is the first Monday in April). Bounds are deliberately
 // generous — days with no games cost one request and are skipped.
@@ -45,7 +42,7 @@ function seasonWindow(seasonYear: number): { start: string; end: string } {
 export default function ScheduleForm({ slates, activeSlate, games, teams }: Props) {
   const router = useRouter()
   const [seasonYear, setSeasonYear] = useState(activeSlate?.season_year ?? 2027)
-  const [syncDate, setSyncDate] = useState(activeSlate?.slate_date ?? today())
+  const [syncDate, setSyncDate] = useState(activeSlate?.slate_date ?? centralDate(new Date()))
   const [rangeStart, setRangeStart] = useState(seasonWindow(activeSlate?.season_year ?? 2027).start)
   const [rangeEnd, setRangeEnd] = useState(seasonWindow(activeSlate?.season_year ?? 2027).end)
   const [newGames, setNewGames] = useState<NewGame[]>([{ ...BLANK_GAME }])
