@@ -1,6 +1,6 @@
 import { createHash } from 'node:crypto'
 import { NextRequest, NextResponse } from 'next/server'
-import { getDb } from '@/lib/testMode'
+import { getDb, getEffectiveNow } from '@/lib/testMode'
 import { hashPassword } from '@/lib/password'
 import { signupValidationError, type SignupInput } from '@/lib/signupValidation'
 import { checkRateLimit, getIP } from '@/lib/rateLimit'
@@ -8,6 +8,7 @@ import { escapeIlike } from '@/lib/api'
 import { haveSignupsClosed } from '@/lib/season'
 import { logAudit } from '@/lib/audit'
 import { serverError } from '@/lib/alerts'
+import { createSession } from '@/lib/session'
 import { revalidateContest } from '@/lib/revalidateContest'
 
 export async function POST(req: NextRequest) {
@@ -112,7 +113,28 @@ export async function POST(req: NextRequest) {
       details: { email: emailLower },
     })
 
-    return NextResponse.json({ ok: true })
+    // Log the new player in, the same as the login page would. The entry is
+    // already saved, so if this fails the player is still in and is sent to
+    // log in instead; reporting a failed signup would invite a second try.
+    let loggedIn = false
+    let picksOpen = false
+    try {
+      // Whether there is a day to pick for yet decides where the next button leads.
+      const { data: activeDay } = await supabase.from('slates').select('locks_at').eq('is_active', true).limit(1).maybeSingle()
+      picksOpen = !!activeDay && (!activeDay.locks_at || new Date(activeDay.locks_at) > await getEffectiveNow())
+      await createSession({
+        player_id: inserted.id,
+        full_name: name,
+        is_admin: false,
+        expires_at: new Date(Date.now() + 30 * 24 * 60 * 60 * 1000).toISOString(),
+      })
+      loggedIn = true
+    } catch (err) {
+      // Recorded and alerted like any other server error; only its response is unused.
+      await serverError('api/signup login', err)
+    }
+
+    return NextResponse.json({ ok: true, logged_in: loggedIn, full_name: name, picks_open: picksOpen })
   } catch (err) {
     return serverError('api/signup', err)
   }

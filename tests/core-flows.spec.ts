@@ -1,10 +1,9 @@
-import {test,expect} from '@playwright/test'
+import {test,expect,type Page} from '@playwright/test'
 import {createHmac} from 'node:crypto'
 const FIXTURE_DB=`http://127.0.0.1:${process.env.E2E_DB_PORT??'54329'}`
 const slate='00000000-0000-4000-8000-000000000001'
 test.beforeEach(async({request})=>{expect((await request.post(`${FIXTURE_DB}/__test/reset`)).ok()).toBeTruthy()})
-test('signup accepts plus email, apostrophes and Unicode; then login reaches the pick page',async({page})=>{
- await page.goto('/signup')
+async function signUp(page:Page){
  await page.getByLabel('Full name',{exact:true}).fill("D'Angelo 🏀")
  await page.getByLabel('Email',{exact:true}).fill('signup+test@example.test')
  await page.getByLabel('Phone',{exact:true}).fill('6085551234')
@@ -13,11 +12,49 @@ test('signup accepts plus email, apostrophes and Unicode; then login reaches the
  await page.getByLabel('Confirm password',{exact:true}).fill('FixturePass123!')
  await page.getByRole('button',{name:/create|join/i}).click()
  await expect(page.getByRole('heading',{name:'You’re in'})).toBeVisible()
+}
+test('signup accepts plus email, apostrophes and Unicode, logs the player in, and leads straight to a saved pick',async({page})=>{
+ // Home is seen signed out first, so a kept copy of it would be stale afterwards.
+ await page.goto('/')
+ await page.getByRole('main').getByRole('link',{name:'Join pool'}).click()
+ await signUp(page)
+ await expect(page.getByText("You’re logged in as D'Angelo 🏀.")).toBeVisible()
+ await expect(page.getByRole('main').getByRole('link',{name:'Log in'})).toHaveCount(0)
+ await page.getByRole('main').getByRole('link',{name:'Make your pick'}).click()
+ await expect(page).toHaveURL(/\/pick$/)
+ await page.getByRole('radio').first().click()
+ await page.getByRole('button',{name:'Submit pick'}).first().click()
+ await expect(page.getByText(/^Saved: /).first()).toBeVisible()
+ await page.getByRole('link',{name:'Pick and Pray, home'}).click()
+ await expect(page.getByRole('main').getByText('Pick saved').first()).toBeVisible()
+ // The password chosen at signup still works at the login page.
+ await page.context().clearCookies()
  await page.goto('/login')
  await page.getByLabel('Email',{exact:true}).fill('signup+test@example.test')
  await page.getByLabel('Password',{exact:true}).fill('FixturePass123!')
  await page.getByRole('button',{name:'Log in',exact:true}).click()
  await expect(page).toHaveURL(/\/pick$/)
+})
+test('signing up before any pick day is open leads to the home page, logged in',async({page,request})=>{
+ expect((await request.patch(`${FIXTURE_DB}/slates?id=eq.${slate}`,{data:{is_active:false}})).ok()).toBeTruthy()
+ await page.goto('/signup')
+ await signUp(page)
+ await expect(page.getByRole('main').getByRole('link',{name:'Make your pick'})).toHaveCount(0)
+ await page.getByRole('main').getByRole('link',{name:'Go to the pool'}).click()
+ await expect(page).toHaveURL(/\/$/)
+ await expect(page.getByRole('navigation',{name:'Pool'}).getByRole('button',{name:'Log out'})).toBeVisible()
+})
+test('a new player who could not be logged in is told the entry is saved and sent to log in',async({page})=>{
+ await page.route('**/api/signup',route=>route.fulfill({json:{ok:true,logged_in:false,full_name:'X',picks_open:true}}))
+ await page.goto('/signup')
+ await signUp(page)
+ await expect(page.getByRole('main').getByRole('link',{name:'Log in'})).toHaveAttribute('href','/login')
+ await expect(page.getByText(/logged in as/)).toHaveCount(0)
+})
+test('a refused signup does not log anyone in',async({request})=>{
+ const res=await request.post('/api/signup',{data:{full_name:'Copy Cat',email:'PLAYER+test@example.test',phone:'6085551234',venmo:'@x',password:'FixturePass123!'}})
+ expect(res.status()).toBe(409)
+ expect((await (await request.get('/api/me')).json()).name).toBeNull()
 })
 test('failed login retains input and shows an actionable error',async({page})=>{
  await page.goto('/login')
