@@ -2,13 +2,15 @@
 
 import { useState } from 'react'
 import Link from 'next/link'
+import { useRouter } from 'next/navigation'
 import AuthShell from '@/app/components/AuthShell'
 import { signupValidationError } from '@/lib/signupValidation'
 import { supportEmail } from '@/lib/site'
-import { resetViewer } from '@/app/components/useViewer'
+import { resetViewer, seedViewer } from '@/app/components/useViewer'
 import s from '@/app/components/pp.module.css'
 
 export default function SignupForm() {
+  const router = useRouter()
   const [fullName, setFullName] = useState('')
   const [email, setEmail] = useState('')
   const [phone, setPhone] = useState('')
@@ -17,7 +19,9 @@ export default function SignupForm() {
   const [confirmPassword, setConfirmPassword] = useState('')
   const [error, setError] = useState('')
   const [loading, setLoading] = useState(false)
-  const [done, setDone] = useState(false)
+  // Set once the entry is saved. `name` is null when the player could not be
+  // logged in automatically and has to do it themselves.
+  const [done, setDone] = useState<{ name: string | null; picksOpen: boolean } | null>(null)
 
   async function handleSubmit(e: React.FormEvent) {
     e.preventDefault()
@@ -39,7 +43,12 @@ export default function SignupForm() {
       const data = await res.json()
       if (!res.ok) { setError(data.error || 'Signup failed'); return }
       resetViewer()
-      setDone(true)
+      setDone({ name: data.logged_in ? data.full_name : null, picksOpen: !!data.picks_open })
+      if (data.logged_in) {
+        seedViewer({ name: data.full_name, pick: data.picks_open ? 'open' : 'none', signupsClosed: false })
+        // Pages kept from before signing up were built for a signed-out visitor.
+        router.refresh()
+      }
     } catch {
       setError('Something went wrong. Try again.')
     } finally {
@@ -50,14 +59,18 @@ export default function SignupForm() {
   return (
     <AuthShell
       title={done ? 'You’re in' : 'Join the pool'}
-      description={done ? 'Your account is ready.' : 'Entry is $25, paid by Venmo to @griffinsell.'}
+      description={done ? (done.name ? `You’re logged in as ${done.name}.` : 'Your account is ready.') : 'Entry is $25, paid by Venmo to @griffinsell.'}
       guide={!done}
       links={done ? [] : [<span key="login">Already joined? <Link href="/login">Log in</Link></span>]}
     >
           {done ? (
             <div className="space-y-4">
-              <p>Venmo <strong>@griffinsell</strong> $25 to hold your spot, then log in with the password you just chose to make your first pick.</p>
-              <Link href="/login" className="btn-primary w-full py-3">Log in</Link>
+              <p>Venmo <strong>@griffinsell</strong> $25 to hold your spot{!done.name ? ', then log in with the password you just chose to make your first pick' : done.picksOpen ? ', then make your first pick' : ''}.</p>
+              {!done.name
+                ? <Link href="/login" className="btn-primary w-full py-3">Log in</Link>
+                : done.picksOpen
+                  ? <Link href="/pick" className="btn-primary w-full py-3">Make your pick</Link>
+                  : <Link href="/" className="btn-primary w-full py-3">Go to the pool</Link>}
             </div>
           ) : (
             <>
