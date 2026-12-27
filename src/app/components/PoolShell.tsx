@@ -27,7 +27,7 @@ export default async function PoolShell({
   pick?: PickState
   hideAction?: boolean
   signupsClosed?: boolean
-  // Waiting for March: no page links and no scores, only the page itself.
+  // Waiting for March: only the home page is open, and there are no scores.
   countdown?: boolean
   width?: 'wide' | 'narrow'
   children: React.ReactNode

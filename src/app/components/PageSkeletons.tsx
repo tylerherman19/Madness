@@ -45,7 +45,7 @@ export function AdminSkeleton() {
 // Stands in for the standings table: on Today's loading screen, and on Today
 // itself while the table streams in (then with the real counts, so the rules
 // below it do not move when the names arrive).
-export function StandingsTableSkeleton({ alive = null, out = null, showSeedTotal = false, picksIn = null }: { alive?: number | null; out?: number | null; showSeedTotal?: boolean; picksIn?: string | null }) {
+export function StandingsTableSkeleton({ alive = null, out = null, showSeedTotal = false, picksIn = null, beforeStart = false }: { alive?: number | null; out?: number | null; showSeedTotal?: boolean; picksIn?: string | null; beforeStart?: boolean }) {
   const tabs = ['Alphabetical', 'By team', ...(showSeedTotal ? ['Seed total'] : [])]
   const row = (key: number, eliminated: boolean) => (
     <div className={eliminated ? `${pp.stRow} ${pp.stOut}` : pp.stRow} key={key}>
@@ -67,8 +67,8 @@ export function StandingsTableSkeleton({ alive = null, out = null, showSeedTotal
         <div className={pp.tabs} role="tablist">{tabs.map((tab, i) => <button key={tab} type="button" role="tab" disabled aria-selected={i === 0} tabIndex={-1}>{tab}</button>)}</div>
         <label className={pp.search}><span>Find an entry</span><input type="search" disabled placeholder="Find an entry" tabIndex={-1} /></label>
       </div>
-      {section(alive, 'still alive', false)}
-      {out !== 0 && section(out, 'eliminated', true)}
+      {section(alive, beforeStart ? 'entries' : 'still alive', false)}
+      {out !== 0 && !beforeStart && section(out, 'eliminated', true)}
     </SkeletonRegion>
   )
 }
