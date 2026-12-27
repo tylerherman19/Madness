@@ -3,7 +3,7 @@ import { isMarchCountdown } from '@/lib/march2027'
 import { pageMetadata } from '@/lib/site'
 import PoolShell from '@/app/components/PoolShell'
 import { isTestMode } from '@/lib/testMode'
-import { getDb } from '@/lib/testMode'
+import { getDb, getEffectiveNow } from '@/lib/testMode'
 import { getPoolConfig } from '@/lib/pool'
 import {
   capabilitiesFor,
@@ -175,8 +175,9 @@ async function getScheduleData(mode: CompetitionMode): Promise<{
   const fetched = await Promise.all(missing.map((d) => fetchEspnDay(d)))
   missing.forEach((d, i) => dbGames.set(centralDate(d), fetched[i]))
 
-  const todayCentral = centralDate(new Date())
-  const tomorrowCentral = centralDate(new Date(Date.now() + 86_400_000))
+  const now = await getEffectiveNow()
+  const todayCentral = centralDate(now)
+  const tomorrowCentral = centralDate(new Date(now.getTime() + 86_400_000))
 
   const days: ScheduleDay[] = dayDates.map((d) => {
     const date = centralDate(d)

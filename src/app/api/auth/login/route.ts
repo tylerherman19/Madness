@@ -2,7 +2,8 @@ import { createHash } from 'node:crypto'
 import { NextRequest, NextResponse } from 'next/server'
 import { getDb } from '@/lib/testMode'
 import { verifyPassword, unknownAccountHash } from '@/lib/password'
-import { createSession } from '@/lib/session'
+import { createAdminSession, createSession } from '@/lib/session'
+import { DEMO_ADMIN_EMAIL, demoMode } from '@/lib/demo/mode'
 import { checkRateLimit, getIP } from '@/lib/rateLimit'
 import { escapeIlike } from '@/lib/api'
 import { serverError } from '@/lib/alerts'
@@ -65,6 +66,9 @@ export async function POST(req: NextRequest) {
       is_admin: false,
       expires_at: new Date(Date.now() + 30 * 24 * 60 * 60 * 1000).toISOString(),
     })
+
+    // One login shows both sides of the demo: this entry is also its organizer.
+    if (demoMode() && identity === DEMO_ADMIN_EMAIL) await createAdminSession()
 
     return NextResponse.json({ ok: true, full_name: player.full_name })
   } catch (err) {

@@ -2,13 +2,17 @@
 
 import { useMemo, useState } from 'react'
 import type { SweatGame } from '@/app/api/sweat/route'
-import { formatClock } from '@/lib/deadline'
+import { formatClock, formatGameClock } from '@/lib/deadline'
+import { demoTime } from '@/lib/demo/time'
 import { useViewerTimeZone } from '@/app/components/LocalTime'
 import { SweatBoardSkeleton } from '@/app/components/PoolLoading'
 import { useSweatFeed } from '@/app/components/useSweatFeed'
 import TeamLogo from '@/app/components/TeamLogo'
 import type { TeamBrandDirectory } from '@/lib/teamBrand'
 import s from '@/app/components/pp.module.css'
+
+// The demo runs on its own clock.
+const DEMO = process.env.NEXT_PUBLIC_DEMO_MODE === 'true'
 
 type Side = 'away' | 'home'
 
@@ -39,8 +43,7 @@ function standingOf(game: SweatGame | undefined, side: Side): Standing {
 
 function clockOf(game: SweatGame, zone: string | null): string {
   if (game.state === 'post') return 'Final'
-  // "12:42 - 2nd Half" breaks between its two parts when the column is narrow.
-  if (game.state === 'in') return game.statusText.split(' - ').map((part) => (part.length <= 8 ? part.replace(/ /g, '\u00a0') : part)).join(' ')
+  if (game.state === 'in') return formatGameClock(game.statusText)
   return game.statusText.toLowerCase().includes('tbd') ? 'TBD' : formatClock(game.kickoff, zone, false)
 }
 
@@ -57,7 +60,7 @@ export default function SweatBoard({
   kicker: string
 }) {
   const { data, at, failed: error, retry } = useSweatFeed(sandbox)
-  const updated = at === null ? null : new Date(at)
+  const updated = at === null ? null : new Date(DEMO ? demoTime(at) : at)
   const [open, setOpen] = useState<Record<string, boolean>>({})
   const [showOthers, setShowOthers] = useState(false)
 

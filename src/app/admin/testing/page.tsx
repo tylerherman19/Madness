@@ -3,6 +3,7 @@ import { redirect } from 'next/navigation'
 import { getAdminSession } from '@/lib/session'
 import { isTestMode, createTestInviteToken } from '@/lib/testMode'
 import { sandboxSupabase } from '@/lib/supabase'
+import { demoMode } from '@/lib/demo/mode'
 import TestingPanel from './TestingPanel'
 
 export interface SandboxGame {
@@ -71,6 +72,7 @@ export const metadata = { title: 'Test Mode', description: 'Pick and Pray admini
 export default async function TestingPage() {
   const isAdmin = await getAdminSession()
   if (!isAdmin) redirect('/admin/login')
+  if (demoMode()) redirect('/admin') // the demo has no sandbox
 
   const testMode = await isTestMode()
   const snapshot = await getSandboxSnapshot()

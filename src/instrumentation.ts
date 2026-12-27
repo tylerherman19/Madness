@@ -12,6 +12,8 @@ export function register() {
 // failures are reported at their call sites via lib/alerts.ts.
 export const onRequestError: Instrumentation.onRequestError = async (err, request, context) => {
   if (process.env.NEXT_RUNTIME !== 'nodejs') return
+  // The demo has no organizer to tell; the platform's own log keeps the error.
+  if (process.env.DEMO_MODE === 'true') return
 
   // Test-mode browsers run against the sandbox; their crashes shouldn't land
   // in production's trail or text anyone.

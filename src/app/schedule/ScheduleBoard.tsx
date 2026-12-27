@@ -3,7 +3,7 @@
 import { useState } from 'react'
 import type { ScheduleDay } from './page'
 import { brandFor, type TeamBrandDirectory } from '@/lib/teamBrand'
-import { formatClock } from '@/lib/deadline'
+import { formatClock, formatGameClock } from '@/lib/deadline'
 import { useViewerTimeZone } from '@/app/components/LocalTime'
 import TeamLogo from '@/app/components/TeamLogo'
 import { useLiveScores } from '@/app/components/useLiveScores'
@@ -53,7 +53,7 @@ export default function ScheduleBoard({ days, brands, tournament, sandbox = fals
           return (
             <article className={`${s.pickGame} ${s.schedGame}`} key={`${game.awayAbbr}${game.homeAbbr}${index}`}>
               <div className={s.pickMeta}>
-                {result?.state === 'in' ? <span className={s.clockLive}>{result.statusText}</span> : <b>{started ? 'Final' : game.timeTbd ? 'TBD' : formatClock(game.kickoff, viewerZone, false)}</b>}
+                {result?.state === 'in' ? <span className={s.clockLive}>{formatGameClock(result.statusText)}</span> : <b>{started ? 'Final' : game.timeTbd ? 'TBD' : formatClock(game.kickoff, viewerZone, false)}</b>}
                 <span>{game.tv ?? ''}</span>
               </div>
               <div>

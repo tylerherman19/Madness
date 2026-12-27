@@ -1,7 +1,11 @@
 import 'server-only'
 import { cookies, draftMode } from 'next/headers'
+import { connection } from 'next/server'
 import type { SupabaseClient } from '@supabase/supabase-js'
 import { supabase, sandboxSupabase } from './supabase'
+import { demoBudget } from './demo/budget'
+import { demoMode } from './demo/mode'
+import { demoTime } from './demo/time'
 import { signSandboxToken, verifySandboxToken, TEST_MODE_COOKIE } from './sandboxTokens'
 
 // Testing Mode: a black-box sandbox toggled from /admin/testing. Browsers
@@ -14,6 +18,13 @@ import { signSandboxToken, verifySandboxToken, TEST_MODE_COOKIE } from './sandbo
 // be called from cached pages without opting the whole site out of caching.
 
 export async function isTestMode(): Promise<boolean> {
+  // The demo has no sandbox. Its clock starts over every few hours, so none of
+  // its pages may be a copy from an earlier visit.
+  if (demoMode()) {
+    await connection()
+    demoBudget()
+    return false
+  }
   // Draft mode gates the cookie read: during static/ISR rendering it is
   // simply disabled, so this returns false without forcing the page dynamic.
   const { isEnabled } = await draftMode()
@@ -34,6 +45,7 @@ export async function getDb(): Promise<SupabaseClient> {
 // through a slate at their own pace; a null simulated_now — or production —
 // just falls through to real wall-clock time.
 export async function getEffectiveNow(): Promise<Date> {
+  if (demoMode()) return new Date(demoTime(Date.now()))
   if (!(await isTestMode())) return new Date()
   const { data } = await sandboxSupabase.from('clock').select('simulated_now').eq('id', true).single()
   return data?.simulated_now ? new Date(data.simulated_now) : new Date()

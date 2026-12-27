@@ -5,6 +5,7 @@ import './globals.css'
 import { siteUrl, socialImage } from '@/lib/site'
 import SiteAnalytics from './components/SiteAnalytics'
 import TestModeBanner from './components/TestModeBanner'
+import { demoMode } from '@/lib/demo/mode'
 
 // Two typefaces site-wide: Saira Condensed for titles, scores and big numbers
 // (one heavy weight); Source Sans 3 for everything else (variable, one file).
@@ -28,7 +29,7 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
       <body className="min-h-full antialiased">
         <a href="#main" className="skip-link">Skip to content</a>
         <TestModeBanner />
-        <SiteAnalytics />
+        {!demoMode() && <SiteAnalytics />}
         {children}
       </body>
     </html>

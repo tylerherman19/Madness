@@ -25,6 +25,8 @@ const securityHeaders = [
 
 const nextConfig: NextConfig = {
   poweredByHeader: false,
+  // The demo site only (docs/demo.md): the browser's side of the same switch.
+  env: { NEXT_PUBLIC_DEMO_MODE: process.env.DEMO_MODE === 'true' ? 'true' : '' },
   // Going back to a page seen in the last 30 seconds shows it at once. Saving a
   // pick or logging in or out clears these copies (router.refresh). Pages
   // fetched ahead of the click are kept longer (Next's 5 minutes), so every

@@ -107,7 +107,7 @@ async function recoveryMarkup(record, { error = null, sandbox = false } = {}) {
   'next/link': { default: ({ href, children }) => React.createElement('a', { href }, children) },
   'next/navigation': { redirect: () => { throw new Error('Unexpected redirect') }, notFound: () => { throw new Error('Unexpected missing view') } },
   '@/lib/session': { getAdminSession: async () => true },
-  '@/lib/testMode': { getDb: async () => db, isTestMode: async () => sandbox },
+  '@/lib/testMode': { getDb: async () => db, isTestMode: async () => sandbox, getEffectiveNow: async () => new Date() },
   '../Actions': { default: () => null }, '../../operations/Controls': { default: () => null }, '@/lib/incidentText': { describeIncident: () => ({ title: 'Incident' }) },
  }
  new Function('require', 'module', 'exports', code)(name => imports[name] ? { __esModule: true, ...imports[name] } : require(name), compiledModule, compiledModule.exports)

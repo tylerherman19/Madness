@@ -7,6 +7,10 @@ type PollOptions<T> = {
   initialDelay?: number
 }
 
+// The demo shares the real site's free server time, so a demo tab left open and
+// untouched for two hours stops asking until somebody touches it.
+const DEMO = process.env.NEXT_PUBLIC_DEMO_MODE === 'true'
+const DEMO_IDLE_MS = 2 * 60 * 60 * 1000
 // A page left open on a screen nobody is touching asks a third as often, until
 // someone touches it again. Only feeds that say their wait is `steady` (games
 // under way) stretch: any other wait may be aimed at a tip.
@@ -29,7 +33,7 @@ export function pollWhileVisible<T>({ load, onValue, onError, delay, steady, ini
 
   function schedule(ms: number) {
     window.clearTimeout(timer)
-    if (!stopped && !document.hidden) {
+    if (!stopped && !document.hidden && !(DEMO && Date.now() - touched > DEMO_IDLE_MS)) {
       timer = window.setTimeout(run, Math.max(ms, retryAfter - Date.now()))
     }
   }

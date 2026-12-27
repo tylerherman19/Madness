@@ -247,6 +247,12 @@ export function formatClock(
   return withZone && parts.zone ? `${parts.time} ${parts.zone}` : parts.time
 }
 
+// "12:42 - 2nd Half" as "12:42 2nd Half", which breaks only between its two
+// parts when the column is narrow.
+export function formatGameClock(statusText: string): string {
+  return statusText.split(' - ').map((part) => (part.length <= 8 ? part.replace(/ /g, '\u00a0') : part)).join(' ')
+}
+
 // "Sat, Mar 21" — the label for a slate, which is now the period name.
 export function formatSlateDate(slateDate: string): string {
   // slate_date is a bare YYYY-MM-DD; parse as local noon so no timezone shift

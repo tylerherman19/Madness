@@ -116,8 +116,12 @@ test('a refused change keeps its message across the refresh and names the saved 
   await login(page.request, 'player+test@example.test')
   await page.goto('/pick')
   await page.getByRole('radio', { name: /\bA\b/ }).first().click()
+  // Saving refreshes the page. Let that finish: if it is still on its way when
+  // the lock lands, it brings the lock and there is nothing left to submit.
+  const refreshed = page.waitForResponse((response) => new URL(response.url()).pathname === '/pick' && response.request().headers().rsc === '1')
   await page.getByRole('button', { name: 'Submit pick' }).click()
   await expect(page.getByRole('status').filter({ hasText: /Saved: A/ })).toBeVisible()
+  await (await refreshed).finished()
   // The server locks the day while this page's clock still shows it open.
   await page.getByRole('button', { name: 'Change pick' }).first().click()
   await page.getByRole('radio', { name: /\bB\b/ }).first().click()
