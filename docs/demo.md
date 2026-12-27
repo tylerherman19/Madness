@@ -28,11 +28,12 @@ organizer's side behind a login.
 | --- | --- |
 | `DEMO_MODE` | `true` |
 | `DEMO_ADMIN_PASSWORD_HASH` | bcrypt hash of the demo login's password |
-| `SESSION_SECRET` | a new random secret, not the real site's |
 | `TOURNAMENT_RELIABILITY_ENABLED` | `true` |
 | `NEXT_PUBLIC_APP_URL` | the demo's own address |
 
-Set nothing else. In particular it must have no `SUPABASE_*`, `RESEND_*`,
+Set nothing else. Sessions are signed with a public value in the code, because
+they only open made-up data. The project must have no `SESSION_SECRET` of the real
+site, and no `SUPABASE_*`, `RESEND_*`,
 `CRON_SECRET` or alert settings. Without `CRON_SECRET` the daily jobs in
 `vercel.json` are turned away at once.
 

@@ -60,3 +60,8 @@ test('development accepts fixture secrets and the health status is only ok or we
   assert.equal(sessionSecretStatus({ SESSION_SECRET: 'short' }), 'weak')
   assert.equal(sessionSecretStatus({}), 'weak')
 })
+
+test('only the roadshow demo runs without a secret of its own', () => {
+  assert.ok(readSessionSecret({ DEMO_MODE: 'true', VERCEL_ENV: 'production', NODE_ENV: 'production' }).length >= 32)
+  assert.throws(() => readSessionSecret({ VERCEL_ENV: 'production', NODE_ENV: 'production' }), SessionSecretError)
+})

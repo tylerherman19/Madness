@@ -166,7 +166,7 @@ export default async function Today() {
           </div>
         )}
         {session
-          ? action && <Link className={s.cta} href={action.href} ahead={action.href === '/pick' ? 1_000 : undefined}>{action.label}</Link>
+          ? action && <Link className={s.cta} href={action.href}>{action.label}</Link>
           : <Link className={s.cta} href={closed ? '/login' : '/signup'}>{closed ? 'Log in' : 'Join pool'}</Link>}
       </section>
 

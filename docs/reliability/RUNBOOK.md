@@ -24,6 +24,8 @@ dates. Dark days and finished contests can remain idle.
 
 ### Usage checks
 
+See [USAGE.md](USAGE.md) for the modelled month to compare against.
+
 Use the [March team Fluid Active CPU dashboard](https://vercel.com/march14/~/usage/vercel-functions-fluid-cpu-duration?view=Projects) with **All Projects** and **Last 30 Days**. Record a baseline at restart, check the first active slate, and track the trend through representative tournament traffic. Target less than 180 of the 240 available CPU minutes. Trigger **Check Madness Hobby CPU budget** with the dashboard minutes and an optional 30-day projection. It alerts at 120 minutes or a projected 240 minutes, and slows optional work at 180 minutes. A subsequent check below 120 minutes with a projection below 180 clears conservation. This workflow takes measured usage as input because provider billing totals in dollars do not establish Hobby CPU minutes.
 
 For each new recurring job or browser poll, document its owner, due condition, maximum frequency, retry cap, success signal, off switch and expected 30-day load. Model a busy period and an outage as well as a normal idle day.

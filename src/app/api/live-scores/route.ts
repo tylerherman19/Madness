@@ -1,13 +1,11 @@
-import {allRows} from '@/lib/db'
 import { NextResponse, type NextRequest } from 'next/server'
 import { getDb, isTestMode, getEffectiveNow } from '@/lib/testMode'
-import { isDeliverable } from '@/lib/email'
 import { fetchDayScoreboard, seedOf, displayStateOf, scheduledEventSides } from '@/lib/espn'
 import { isPickRevealed, slateDeadline } from '@/lib/deadline'
 import type { Game } from '@/types'
 import { loadPicksForSlates } from '@/lib/seasonData'
 import { reportFailure } from '@/lib/alerts'
-import { getTeamBrandDirectory } from '@/lib/sharedData'
+import { getFeedContest, getLockedDay, getTeamBrandDirectory, readFeedContest, readFeedPlayers } from '@/lib/sharedData'
 import { cdnSeconds, feedCacheControl, LIVE_WINDOW_MS } from '@/lib/livePolling'
 import { revealCacheSeconds, sandboxRedirect } from '@/lib/feedRules'
 import { centralClock } from '@/lib/operationPolicy'
@@ -90,7 +88,7 @@ function gameFromSchedule(g: Game, now: Date, teams: Record<string, { logo: stri
   }
 }
 
-// The CDN keeps a copy for up to a minute before a tip (never past it), 10
+// The CDN keeps a copy for up to a minute before a tip (never past it), 30
 // seconds during games and 5 minutes once the day is done; see lib/livePolling.
 // Pick counts appear only once the stored lock has passed, and a copy made
 // before then never outlives it. Test-mode browsers ask for ?sandbox=1, which
@@ -110,9 +108,7 @@ export async function GET(request: NextRequest) {
 
     const now = await getEffectiveNow()
     const fields = 'id, slate_number, slate_date, season_year, locks_at, is_active'
-    const { data: active, error: activeError } = await supabase
-      .from('slates').select(fields).eq('is_active', true).maybeSingle()
-    if (activeError) throw activeError
+    const { slate: active } = testMode ? await readFeedContest(supabase) : await getFeedContest()
 
     let slate = active
     const today = centralClock(now).date
@@ -127,9 +123,12 @@ export async function GET(request: NextRequest) {
       return NextResponse.json(EMPTY, { headers: { 'Cache-Control': feedCacheControl(uncached ? null : NO_SLATE_SECONDS) } })
     }
 
-    const [dbGamesRes, teamsRes, events, directory] = await Promise.all([
-      supabase.from('games').select('*').eq('slate_id', slate.id),
-      supabase.from('teams').select('abbr, logo'),
+    const lockedDay = testMode ? null : await getLockedDay(slate, now)
+    const [dbGames, events, directory] = await Promise.all([
+      lockedDay?.games ?? supabase.from('games').select('*').eq('slate_id', slate.id).then(({ data, error }) => {
+        if (error) throw error
+        return (data ?? []) as Game[]
+      }),
       // Sandbox matchups are fabricated, so there is nothing to look up on the
       // real scoreboard — skip the network call entirely and read the sandbox
       // schedule (with its admin-entered scores) below.
@@ -137,19 +136,16 @@ export async function GET(request: NextRequest) {
       // In production this is null when ESPN is down or served last season's
       // data (its silent fallback before the requested season starts), which
       // also falls through to the schedule.
-      // 10s matches ESPN's own cache — asking more often returns the same
-      // bytes, so this is the useful floor while games are in progress.
       testMode
         ? Promise.resolve(null)
-        : fetchDayScoreboard(String(slate.slate_date).replace(/-/g, ''), 10)
+        : fetchDayScoreboard(String(slate.slate_date).replace(/-/g, ''))
             .then((r) => r.events)
             .catch(() => null),
       getTeamBrandDirectory(),
     ])
 
-    if (dbGamesRes.error) throw dbGamesRes.error
-    const dbGames = (dbGamesRes.data ?? []) as Game[]
-    const teamRows = Object.fromEntries((teamsRes.data ?? []).map((team) => [team.abbr, team]))
+    // Stored logos are only for games shown from our own schedule, which is rare.
+    const teamLogos = async () => Object.fromEntries(((await supabase.from('teams').select('abbr, logo')).data ?? []).map((team) => [team.abbr, team]))
 
     let games: LiveGame[] = []
     let source: LiveScoresResponse['source'] = 'none'
@@ -192,13 +188,18 @@ export async function GET(request: NextRequest) {
 
     if (games.length > 0) {
       const liveIds = new Set(games.map(game => game.id))
-      games.push(...dbGames.filter(game => !liveIds.has(game.espn_event_id)).map(game => gameFromSchedule(game, now, teamRows)))
+      const missing = dbGames.filter(game => !liveIds.has(game.espn_event_id))
+      if (missing.length) {
+        const logos = await teamLogos()
+        games.push(...missing.map(game => gameFromSchedule(game, now, logos)))
+      }
       source = 'espn'
     } else if (dbGames.length > 0) {
       // No ESPN coverage (sandbox, or a slate it can't serve): show this pool's
       // own slate so the ticker still carries the schedule and any result the
       // admin has entered, instead of disappearing entirely.
-      games = dbGames.map((g) => gameFromSchedule(g, now, teamRows))
+      const logos = await teamLogos()
+      games = dbGames.map((g) => gameFromSchedule(g, now, logos))
       source = 'schedule'
     }
 
@@ -222,18 +223,12 @@ export async function GET(request: NextRequest) {
     }
     if (revealedTeams.size > 0) {
       // Fetch pick counts from DB, excluding test accounts
-      const { data: allPlayers } = await allRows(supabase.from('players').select('id,email'))
+      const realPlayerIds = new Set((lockedDay?.players ?? await readFeedPlayers(supabase)).map((p) => p.id))
 
-      const realPlayerIds = new Set(
-        (allPlayers || [])
-          .filter((p: { email: string }) => p.email && isDeliverable(p.email))
-          .map((p: { id: string }) => p.id)
-      )
-
-      const picks = await loadPicksForSlates<{ player_id: string; team: string }>(supabase, [slate.id], 'player_id, team')
+      const picks = lockedDay?.picks ?? await loadPicksForSlates<{ player_id: string; team: string }>(supabase, [slate.id], 'player_id, team')
 
       const pickCounts: Record<string, number> = {}
-      for (const pick of picks || []) {
+      for (const pick of picks) {
         if (realPlayerIds.has(pick.player_id)) {
           pickCounts[pick.team] = (pickCounts[pick.team] || 0) + 1
         }

@@ -2,7 +2,7 @@
 import { useEffect, useRef } from 'react'
 import { useRouter } from 'next/navigation'
 import { countdownOffsetMs } from '@/lib/clockOffset'
-import { contestPollMs, updateVersion, type ContestUpdate } from '@/lib/contestUpdatePolicy'
+import { contestPollMs, refreshAgeMs, updateVersion, type ContestUpdate } from '@/lib/contestUpdatePolicy'
 import { fetchPollValue, pollWhileVisible } from '@/lib/visiblePolling'
 import { FRESH_MS, useFreshCopy } from './FreshCopy'
 
@@ -23,6 +23,7 @@ export default function ContestRefresh({ sandbox, view, initial, deadline, serve
     const offset = sandbox && serverNow ? Date.parse(serverNow) - Date.now() : countdownOffsetMs(serverNow, Date.now())
     const now = () => Date.now() + offset
     let version = initial ? updateVersion(initial, view) : null
+    let shown = initial
     // A page kept from an earlier visit, or built ahead, is shown at once and
     // asks straight away whether it is out of date. Only on arrival, so a copy
     // that comes back just as old cannot keep asking.
@@ -41,7 +42,10 @@ export default function ContestRefresh({ sandbox, view, initial, deadline, serve
       delay: (next) => contestPollMs(next, now(), view),
       onValue: (next) => {
         const current = next ? updateVersion(next, view) : null
-        if ((current !== version || !current) && refresh(1_000)) version = current
+        if ((current !== version || !current) && refresh(refreshAgeMs(shown, next, !!deadline && Date.parse(deadline) > now()))) {
+          version = current
+          shown = next
+        }
       },
     })
 

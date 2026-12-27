@@ -132,7 +132,9 @@ export async function runTournamentJob(
     let progress: unknown = {}
     // Supabase selects the cadence before dispatch. A duration of 60 seconds
     // after completion would miss every second one-minute tick.
-    let successInterval = batch ? 1 : interval[kind]
+    // Results are read every other minute: each run costs about 23 logged
+    // database requests, and the free plan's logs are limited too.
+    let successInterval = !batch ? interval[kind] : kind === 'results' ? 90 : 1
     if (kind === 'results') {
       const response = await syncResults(db, now, { grade: false, skipUnchanged: batch })
       progress = await response.json()

@@ -13,7 +13,7 @@ export async function GET(request: Request) {
   const update = await getContestUpdate(sandbox)
   if (!update) return NextResponse.json(null, { headers: { 'Cache-Control': 'no-store' } })
   const secondsToLock = update.nextLock ? (Date.parse(update.nextLock) - Date.now()) / 1_000 : Infinity
-  const cdn = Math.max(1, Math.floor(Math.min(update.busy ? 25 : 120, secondsToLock)))
+  const cdn = Math.max(1, Math.floor(Math.min(update.busy ? 45 : 120, secondsToLock)))
   const headers = { 'Cache-Control': sandbox ? 'private, no-store' : `public, max-age=0, s-maxage=${cdn}` }
   return NextResponse.json(update, { headers })
 }

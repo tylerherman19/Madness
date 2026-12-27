@@ -3,19 +3,19 @@
 // long to wait before asking again), so the two stay in step.
 //
 //   * A game in progress, or one past its tip that the feed hasn't marked
-//     live yet: the CDN copy lasts 10 seconds (ESPN itself only updates about
-//     that often) and pages ask every 15.
+//     live yet: the CDN copy lasts 30 seconds and pages ask every 60.
+//     Each new copy costs server time, and the free hosting plan has 4 hours
+//     of it for 30 days; these two numbers are the largest part of a
+//     tournament month (docs/reliability/USAGE.md).
 //   * Before a tip: the copy lasts up to a minute (30 seconds for the sweat
 //     board, whose "who has picked" list changes as people pick), but never
 //     past the next tip, so the switch to live scores and the pick reveal at
 //     the first tip happen on time. Pages ask again just after that tip.
 //   * Nothing left to play: 5 minutes.
 
-// The demo's scores are made up, so they refresh a little less often.
-const DEMO = process.env.NEXT_PUBLIC_DEMO_MODE === 'true'
-export const LIVE_CDN_SECONDS = DEMO ? 30 : 10
+export const LIVE_CDN_SECONDS = 30
 export const IDLE_CDN_SECONDS = 300
-export const LIVE_POLL_MS = DEMO ? 30_000 : 15_000
+export const LIVE_POLL_MS = 60_000
 export const IDLE_POLL_MS = 300_000
 export const LIVE_WINDOW_MS = 6 * 60 * 60 * 1000
 

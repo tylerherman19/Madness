@@ -3,6 +3,7 @@ type PollOptions<T> = {
   onValue: (value: T) => void
   onError?: () => void
   delay: (value: T) => number
+  steady?: (value: T) => boolean
   initialDelay?: number
 }
 
@@ -10,22 +11,29 @@ type PollOptions<T> = {
 // untouched for two hours stops asking until somebody touches it.
 const DEMO = process.env.NEXT_PUBLIC_DEMO_MODE === 'true'
 const DEMO_IDLE_MS = 2 * 60 * 60 * 1000
-const TOUCHES = ['pointerdown', 'pointermove', 'keydown', 'scroll'] as const
+// A page left open on a screen nobody is touching asks a third as often, until
+// someone touches it again. Only feeds that say their wait is `steady` (games
+// under way) stretch: any other wait may be aimed at a tip.
+export const UNTOUCHED_MS = 20 * 60_000
+export function untouchedDelay(next: number, sinceTouched: number, steady: boolean): number {
+  return steady && sinceTouched > UNTOUCHED_MS ? next * 3 : next
+}
+const TOUCHES = ['pointerdown', 'keydown', 'scroll'] as const
 
 // One in-flight request per polling instance. A hidden tab keeps its last
 // successful value and does not schedule another request until it is visible.
-export function pollWhileVisible<T>({ load, onValue, onError, delay, initialDelay = 0 }: PollOptions<T>) {
+export function pollWhileVisible<T>({ load, onValue, onError, delay, steady, initialDelay = 0 }: PollOptions<T>) {
   let stopped = false
   let timer: number | undefined
   let controller: AbortController | null = null
   let failures = 0
   let retryAfter = 0
   let lastStarted = -Infinity
-  let lastTouched = Date.now()
+  let touched = Date.now()
 
   function schedule(ms: number) {
     window.clearTimeout(timer)
-    if (!stopped && !document.hidden && !(DEMO && Date.now() - lastTouched > DEMO_IDLE_MS)) {
+    if (!stopped && !document.hidden && !(DEMO && Date.now() - touched > DEMO_IDLE_MS)) {
       timer = window.setTimeout(run, Math.max(ms, retryAfter - Date.now()))
     }
   }
@@ -35,6 +43,7 @@ export function pollWhileVisible<T>({ load, onValue, onError, delay, initialDela
     controller = new AbortController()
     lastStarted = Date.now()
     let next = 0
+    let even = false
     try {
       const value = await load(AbortSignal.any([controller.signal, AbortSignal.timeout(15_000)]))
       if (stopped) return
@@ -42,6 +51,7 @@ export function pollWhileVisible<T>({ load, onValue, onError, delay, initialDela
       retryAfter = 0
       onValue(value)
       next = delay(value)
+      even = steady?.(value) ?? false
     } catch {
       if (stopped) return
       failures += 1
@@ -49,11 +59,12 @@ export function pollWhileVisible<T>({ load, onValue, onError, delay, initialDela
       onError?.()
     } finally {
       controller = null
-      schedule(next)
+      schedule(untouchedDelay(next, Date.now() - touched, even))
     }
   }
 
   function revisit() {
+    if (!document.hidden) touched = Date.now()
     if (document.hidden) {
       window.clearTimeout(timer)
     } else if (!controller) {
@@ -61,13 +72,13 @@ export function pollWhileVisible<T>({ load, onValue, onError, delay, initialDela
     }
   }
 
-  function touched() {
-    const idle = Date.now() - lastTouched > DEMO_IDLE_MS
-    lastTouched = Date.now()
-    if (idle) revisit()
+  function touch() {
+    const wasUntouched = Date.now() - touched > UNTOUCHED_MS
+    touched = Date.now()
+    if (wasUntouched) revisit()
   }
 
-  if (DEMO) for (const event of TOUCHES) window.addEventListener(event, touched, { passive: true })
+  for (const event of TOUCHES) window.addEventListener(event, touch, { passive: true, capture: true })
   document.addEventListener('visibilitychange', revisit)
   window.addEventListener('focus', revisit)
   schedule(initialDelay)
@@ -75,7 +86,7 @@ export function pollWhileVisible<T>({ load, onValue, onError, delay, initialDela
     stopped = true
     window.clearTimeout(timer)
     controller?.abort()
-    if (DEMO) for (const event of TOUCHES) window.removeEventListener(event, touched)
+    for (const event of TOUCHES) window.removeEventListener(event, touch, { capture: true })
     document.removeEventListener('visibilitychange', revisit)
     window.removeEventListener('focus', revisit)
   }

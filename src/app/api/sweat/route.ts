@@ -1,11 +1,7 @@
-import { allRows } from '@/lib/db'
-import { publicPlayerLabels } from '@/lib/playerLabels'
 import { NextResponse, type NextRequest } from 'next/server'
 import { getDb, isTestMode, getEffectiveNow } from '@/lib/testMode'
 import { slateDeadline, isPickRevealed } from '@/lib/deadline'
-import { isDeliverable } from '@/lib/email'
 import { fetchDayScoreboard, displayStateOf, resultOf, scheduledEventSides } from '@/lib/espn'
-import { getPoolConfig } from '@/lib/pool'
 import {
   buildPickPeriods,
   capabilitiesFor,
@@ -18,7 +14,7 @@ import { ELITE_2027_SATURDAY, ELITE_2027_SUNDAY, currentPickDays, isElite2027Dat
 import { loadPicksForSlates } from '@/lib/seasonData'
 import { reportFailure } from '@/lib/alerts'
 import { ambiguousAbbreviations, conferenceGroup } from '@/lib/teams'
-import { getCachedTeamConferences, getTeamBrandDirectory } from '@/lib/sharedData'
+import { getCachedTeamConferences, getFeedContest, getLockedDay, getTeamBrandDirectory, readFeedContest, readFeedPlayers, type FeedPick } from '@/lib/sharedData'
 import { brandsFor, type TeamBrandDirectory } from '@/lib/teamBrand'
 import { cdnSeconds, feedCacheControl } from '@/lib/livePolling'
 import { revealCacheSeconds, sandboxRedirect } from '@/lib/feedRules'
@@ -118,7 +114,7 @@ const EMPTY: SweatResponse = {
 }
 
 // The CDN keeps a copy for up to 30 seconds before the first tip (never past
-// it, nor past the reveal), 10 during games and 5 minutes once the day is
+// it, nor past the reveal), 30 during games and 5 minutes once the day is
 // done; see lib/livePolling. The response is the same for every visitor:
 // other entries' picks appear only once the stored lock has passed
 // (isPickRevealed), and a viewer's own picks come from the page, not here.
@@ -136,14 +132,7 @@ export async function GET(request: NextRequest) {
     if (redirect) return redirect
     const supabase = await getDb()
     const uncached = testMode
-    const [{ data: slate }, pool] = await Promise.all([
-      supabase
-        .from('slates')
-        .select('id, slate_number, slate_date, season_year, locks_at')
-        .eq('is_active', true)
-        .single(),
-      getPoolConfig(supabase),
-    ])
+    const { slate, pool } = testMode ? await readFeedContest(supabase) : await getFeedContest()
     const mode: CompetitionMode = pool.competition_mode
     const caps = capabilitiesFor(mode)
 
@@ -166,13 +155,15 @@ export async function GET(request: NextRequest) {
       return new Set((others.length ? await loadPicksForSlates<{ player_id: string }>(supabase, others, 'player_id') : []).map((p) => p.player_id))
     }
 
-    const [playersRes, picksRes, dbGamesRes, events, directory, otherDay] = await Promise.all([
-      allRows(supabase
-        .from('players')
-        .select('id, full_name, email, status, elimination_slate')
-        .order('full_name')),
-      loadPicksForSlates<{ player_id: string; team: string; auto_assigned: boolean | null }>(supabase, [slate.id], 'player_id, team, auto_assigned').then(data => ({ data })),
-      supabase.from('games').select('*').eq('slate_id', slate.id),
+    const now = await getEffectiveNow()
+    const lockedDay = testMode ? null : await getLockedDay(slate, now)
+    const [allPlayers, picks, dbGames, events, directory, otherDay] = await Promise.all([
+      lockedDay?.players ?? readFeedPlayers(supabase),
+      lockedDay?.picks ?? loadPicksForSlates<FeedPick>(supabase, [slate.id], 'player_id, team, auto_assigned'),
+      lockedDay?.games ?? supabase.from('games').select('*').eq('slate_id', slate.id).then(({ data, error }) => {
+        if (error) throw error
+        return (data ?? []) as Game[]
+      }),
       // Sandbox matchups are fabricated, so there's nothing to look up on the
       // real scoreboard — skip the network call and read sandbox.games (with
       // its admin-entered scores) instead, below.
@@ -180,19 +171,16 @@ export async function GET(request: NextRequest) {
         ? Promise.resolve(null)
         // Null when ESPN is down or served last season's data — treated below
         // as "no ESPN games", so every revealed pick just shows as not started.
-        : fetchDayScoreboard(String(slate.slate_date).replace(/-/g, ''), 10)
+        : fetchDayScoreboard(String(slate.slate_date).replace(/-/g, ''))
             .then((r) => r.events)
             .catch(() => null),
       getTeamBrandDirectory(),
       pickedOtherDay(),
     ])
 
-    const labels = publicPlayerLabels((playersRes.data ?? []).filter(player => isDeliverable(player.email)))
-    for (const player of playersRes.data ?? []) player.full_name = labels.get(player.id) ?? player.full_name
-
     const picksByPlayer: Record<string, string[]> = {}
     const autoPicks = new Set<string>()
-    for (const pick of picksRes.data ?? []) {
+    for (const pick of picks) {
       if (!picksByPlayer[pick.player_id]) picksByPlayer[pick.player_id] = []
       picksByPlayer[pick.player_id].push(pick.team)
       if (pick.auto_assigned) autoPicks.add(`${pick.player_id}:${pick.team}`)
@@ -201,14 +189,10 @@ export async function GET(request: NextRequest) {
     // Alive players sweat; players eliminated this slate stay on the board as OUT.
     // An entry whose Elite Eight picks both played Saturday has no game on Sunday.
     const doneSaturday = (id: string) => String(slate.slate_date) === ELITE_2027_SUNDAY && otherDay.has(id) && !picksByPlayer[id]
-    const players = (playersRes.data ?? []).filter(
-      (p: { id: string; email: string; status: string; elimination_slate: number | null }) =>
-        p.email && isDeliverable(p.email) && !doneSaturday(p.id) &&
+    const players = allPlayers.filter(
+      (p) => !doneSaturday(p.id) &&
         (p.status === 'alive' || p.elimination_slate === slate.slate_number)
     )
-
-    if (dbGamesRes.error) throw dbGamesRes.error
-    const dbGames = (dbGamesRes.data ?? []) as Game[]
 
     // The ESPN scoreboard payload has the scores; the synced rows have the
     // bracket and the teams picks refer to. Events are matched to stored
@@ -225,7 +209,6 @@ export async function GET(request: NextRequest) {
       }
     }
 
-    const now = await getEffectiveNow()
     const deadline = slateDeadline(slate, dbGames)
     // The one reveal rule: the stored lock has passed. ESPN reporting a game
     // as started, postponed or finished never reveals anyone's pick.

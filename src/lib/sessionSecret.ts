@@ -51,10 +51,15 @@ export function sessionSecretStatus(env: Env = process.env): 'ok' | 'weak' {
   return sessionSecretProblem(env.SESSION_SECRET) ? 'weak' : 'ok'
 }
 
+// The roadshow demo (docs/demo.md) holds only made-up data and saves nothing, so
+// its sessions guard nothing. It signs them with this public value, which keeps
+// it free of secrets. The real site never sets DEMO_MODE.
+const DEMO_SESSION_KEY = 'roadshow-demo-sessions-open-only-made-up-data'
+
 // Local development needs a value. Production rejects weak secrets even
 // when the optional enforcement switch is missing.
 export function readSessionSecret(env: Env = process.env): string {
-  const value = env.SESSION_SECRET
+  const value = env.SESSION_SECRET || (env.DEMO_MODE === 'true' ? DEMO_SESSION_KEY : undefined)
   if (!value) throw new SessionSecretError('SESSION_SECRET is not set')
   if (env.NODE_ENV !== 'production' && !sessionSecretEnforced(env)) return value
   const problem = sessionSecretProblem(value)

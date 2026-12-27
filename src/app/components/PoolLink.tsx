@@ -13,7 +13,7 @@ const savesData = () => !!(navigator as Navigator & { connection?: { saveData?: 
 
 // Loads pages that are the same for everyone, once, `after` milliseconds from
 // now, unless the visitor asked their browser to save data. (Of a page built
-// per visitor this fetches only the loading screen; see `ahead` below.)
+// per visitor this fetches only the loading screen.)
 export function usePagesAhead(hrefs: string, after: number) {
   const router = useRouter()
   useEffect(() => {
@@ -26,16 +26,9 @@ export function usePagesAhead(hrefs: string, after: number) {
 // A link that loads the whole next page as soon as the visitor goes for it
 // (pointer over it, finger down on it, keyboard focus) rather than on the
 // click. Until then only the page's loading screen is fetched, so pages that
-// are built per visitor are not rendered for every link on the screen. `ahead`
-// is for the one link most visitors will follow: its page is loaded that many
-// milliseconds after the link appears.
-export default function PoolLink({ ahead, onPointerEnter, onTouchStart, onFocus, ...props }: ComponentProps<typeof Link> & { ahead?: number }) {
+// are built per visitor are not rendered for every link on the screen.
+export default function PoolLink({ onPointerEnter, onTouchStart, onFocus, ...props }: ComponentProps<typeof Link>) {
   const [wanted, setWanted] = useState(false)
-  useEffect(() => {
-    if (ahead === undefined || savesData()) return
-    const timer = window.setTimeout(() => setWanted(true), ahead)
-    return () => window.clearTimeout(timer)
-  }, [ahead])
   // Next fetches a wanted page again whenever the browser's copies are
   // cleared, so stop wanting it once it has had time to arrive.
   useEffect(() => {

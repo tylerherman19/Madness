@@ -1,6 +1,13 @@
 import 'server-only'
 import { unstable_cache } from 'next/cache'
 import type { SupabaseClient } from '@supabase/supabase-js'
+import type { Game } from '@/types'
+import { allRows } from './db'
+import { isDeliverable } from './email'
+import { publicPlayerLabels } from './playerLabels'
+import { loadPicksForSlates } from './seasonData'
+import { readPoolConfig } from './pool'
+import type { PoolConfig } from './competition'
 import { supabase, sandboxSupabase } from './supabase'
 import { CONTEST_TAG } from './cacheTags'
 import { getTeamConferences } from './teams'
@@ -70,4 +77,63 @@ export async function getCachedTeamConferences(db: SupabaseClient): Promise<Reco
   } catch {
     return {}
   }
+}
+
+export interface FeedSlate { id: string; slate_number: number; slate_date: string; season_year: number; locks_at: string | null; is_active: boolean }
+export interface FeedContest { slate: FeedSlate | null; pool: PoolConfig }
+
+export async function readFeedContest(db: SupabaseClient): Promise<FeedContest> {
+  const [slate, pool] = await Promise.all([
+    db.from('slates').select('id, slate_number, slate_date, season_year, locks_at, is_active').eq('is_active', true).maybeSingle(),
+    readPoolConfig(db),
+  ])
+  if (slate.error) throw slate.error
+  return { slate: slate.data as FeedSlate | null, pool }
+}
+
+// The active day and the pool's settings, for the live feeds. Every change to
+// either goes through the app and discards the copy (CONTEST_TAG).
+export const getFeedContest = unstable_cache(
+  async () => readFeedContest(supabase),
+  ['feed-contest-v1'],
+  { tags: [CONTEST_TAG], revalidate: 60 }
+)
+
+export interface FeedPlayer { id: string; full_name: string; status: string; elimination_slate: number | null }
+export interface FeedPick { player_id: string; team: string; auto_assigned: boolean | null }
+export interface LockedDay { players: FeedPlayer[]; picks: FeedPick[]; games: Game[] }
+
+// Real entries only, under their public names. No email leaves this function.
+export async function readFeedPlayers(db: SupabaseClient): Promise<FeedPlayer[]> {
+  const { data, error } = await allRows(db.from('players').select('id, full_name, email, status, elimination_slate').order('full_name'))
+  if (error) throw error
+  const real = ((data ?? []) as (FeedPlayer & { email: string | null })[]).filter((player) => player.email && isDeliverable(player.email))
+  const labels = publicPlayerLabels(real)
+  return real.map(({ id, full_name, status, elimination_slate }) => ({ id, full_name: labels.get(id) ?? full_name, status, elimination_slate }))
+}
+
+// A locked day's entries, picks and games, for the two live feeds. They are
+// rebuilt all through the games while these rows hardly change, and reading
+// them each time would use most of the database's monthly transfer allowance.
+// Results, grading, automatic picks and an organizer's changes discard the copy
+// (CONTEST_TAG).
+const loadLockedDay = unstable_cache(
+  async (slateId: string): Promise<LockedDay> => {
+    const [players, picks, games] = await Promise.all([
+      readFeedPlayers(supabase),
+      loadPicksForSlates<FeedPick>(supabase, [slateId], 'player_id, team, auto_assigned'),
+      supabase.from('games').select('*').eq('slate_id', slateId),
+    ])
+    if (games.error) throw games.error
+    return { players, picks, games: (games.data ?? []) as Game[] }
+  },
+  ['contest-locked-day-v1'],
+  { tags: [CONTEST_TAG], revalidate: 120 }
+)
+
+// Null until the day's stored lock has passed: before that, picks are secret
+// and must never enter a shared copy.
+export async function getLockedDay(slate: { id: string; locks_at?: string | null }, now: Date): Promise<LockedDay | null> {
+  const lock = slate.locks_at ? Date.parse(slate.locks_at) : NaN
+  return now.getTime() >= lock ? loadLockedDay(slate.id) : null
 }
