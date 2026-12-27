@@ -4,14 +4,15 @@ import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import ts from 'typescript'
+import * as march2027 from './march2027.ts'
 
 function loadEspn() {
   const exports: Record<string, unknown> = {}
   const code = ts.transpileModule(readFileSync(new URL('./espn.ts', import.meta.url), 'utf8'), {
     compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 },
   }).outputText
-  new Function('require', 'exports', code)((name: string) => { if (name === 'server-only') return {}; throw new Error(`Unexpected dependency ${name}`) }, exports)
-  return exports as { fetchDayScoreboard: (d: string) => Promise<{ events: { id: string }[]; failedGroups: string[] }> }
+  new Function('require', 'exports', code)((name: string) => { if (name === 'server-only') return {}; if (name === './march2027') return march2027; throw new Error(`Unexpected dependency ${name}`) }, exports)
+  return exports as { fetchDayScoreboard: (d: string) => Promise<{ events: { id: string }[]; failedGroups: string[]; unavailable: boolean }> }
 }
 
 type FeedEvent = { id: string; date: string; competitions?: { timeValid: boolean }[] }
@@ -79,4 +80,31 @@ test('Pacific scoreboards split correctly across Central midnight', async () => 
     ])
     assert.deepEqual(nov25.failedGroups, [])
   } finally { f.restore() }
+})
+
+test('a 2027 tournament day reads only the tournament group', async () => {
+  const feed = withFetch({}, { '20270321:100': [{ id: 'game', date: '2027-03-21T18:00:00Z' }] })
+  try {
+    const { events, unavailable } = await loadEspn().fetchDayScoreboard('20270321')
+    assert.deepEqual(events.map((event) => event.id), ['game'])
+    assert.equal(unavailable, false)
+    assert.deepEqual(Object.keys(feed.calls).sort(), ['20270320:100', '20270321:100'])
+  } finally { feed.restore() }
+})
+
+test('a tournament day that cannot be read is unavailable, not a day without games', async () => {
+  const feed = withFetch({ '20270321:100': 2 })
+  try {
+    const { unavailable, failedGroups } = await loadEspn().fetchDayScoreboard('20270321')
+    assert.equal(unavailable, true)
+    assert.deepEqual(failedGroups, ['Tournament'])
+  } finally { feed.restore() }
+})
+
+test('a tournament day still counts as read when only the day before it fails', async () => {
+  const feed = withFetch({ '20270320:100': 2 }, { '20270321:100': [{ id: 'game', date: '2027-03-21T18:00:00Z' }] })
+  try {
+    const { events, unavailable } = await loadEspn().fetchDayScoreboard('20270321')
+    assert.deepEqual([events.length, unavailable], [1, false])
+  } finally { feed.restore() }
 })

@@ -44,7 +44,7 @@ export async function POST(request: NextRequest) {
     }
     if (error?.code === 'P0001') return NextResponse.json({ error: error.message }, { status: 409 })
     if (error) throw error
-    revalidateContest({ picksOnly: true })
+    revalidateContest({ picksOnly: !isAdmin })
     return NextResponse.json({ ok: true, ...data })
   } catch (error) {
     return serverError('api/picks/elite-eight', error, 'The save could not be confirmed. Retry the same two picks.')

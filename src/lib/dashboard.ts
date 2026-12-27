@@ -32,7 +32,7 @@ import type { TeamBrandDirectory } from './teamBrand'
 // cached function that is called from inside another one, so the layers are
 // separate cache entries that the request path puts together in memory:
 //
-//   * the outline: pool settings, the season's days, every entry. 30 seconds.
+//   * the outline: pool settings, the season's days, every entry. 2 minutes.
 //   * the active day: its games and who has submitted, plus each submitted
 //     team once the day has locked. BOARD_SECONDS, keyed by the day AND by
 //     whether it has locked, so the copy built before the lock is never served
@@ -49,8 +49,8 @@ import type { TeamBrandDirectory } from './teamBrand'
 // those entries once per instance and reused until one of them changes.
 // A signed-in visitor adds only their own small reads (lib/myEntry.ts).
 
-const BOARD_SECONDS = 10
-const OUTLINE_SECONDS = 30
+const BOARD_SECONDS = 60
+const OUTLINE_SECONDS = 120
 const FACTS_SECONDS = 900
 
 type PlayerStatus = 'alive' | 'eliminated'

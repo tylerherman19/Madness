@@ -17,7 +17,7 @@ async function loadTs(file, dependencies = {}) {
  }, exports)
  return exports
 }
-const espn = await loadTs('src/lib/espn.ts', {'server-only': {}})
+const espn = await loadTs('src/lib/espn.ts', {'server-only': {}, './march2027': march2027})
 const paging = await loadTs('src/lib/db.ts')
 const teams = await loadTs('src/lib/teams.ts', {'./db': paging})
 let feed, hooks

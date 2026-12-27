@@ -144,7 +144,7 @@ export default function SiteHeader({
         <nav id="site-menu" className={s.siteMenu} aria-label="Menu" onClick={closeOnLink}>
           {signedIn && <div className={s.siteMenuName}>Signed in as {viewer?.name}</div>}
           {pages.map((link) => (
-            <Link key={link.href} href={link.href} ahead={link.href === '/sweat' ? 0 : undefined} aria-current={isCurrent(path, link.href) ? 'page' : undefined}>
+            <Link key={link.href} href={link.href} aria-current={isCurrent(path, link.href) ? 'page' : undefined}>
               {link.label}
             </Link>
           ))}

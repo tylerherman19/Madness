@@ -223,7 +223,7 @@ export async function legacyPickPost(req: NextRequest) {
     // Never contact the provider from a pick request. Once 025 is applied,
     // its trigger records notification intent even before the new RPC is enabled.
 
-    revalidateContest({ picksOnly: true })
+    revalidateContest({ picksOnly: !isAdmin })
     return NextResponse.json({ ok: true, pick: savedPick })
   } catch (err) {
     return serverError('api/picks', err)

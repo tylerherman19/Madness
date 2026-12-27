@@ -1,12 +1,13 @@
 import 'server-only'
+import { MARCH_2027_DAYS } from './march2027'
 
 // ESPN men's college basketball scoreboard — the one external source for
 // schedules, live scores, seeds, and final results.
 //
 // The feed is unofficial: no published quota, no SLA, and it caches for about
 // ten seconds. That cache is the floor on useful polling — asking more often
-// than every ~10s returns the same bytes. Callers pass `revalidateSeconds`
-// accordingly: ~10s while games are in progress, minutes otherwise.
+// than every ~10s returns the same bytes. The live feeds sit behind a CDN copy
+// (lib/livePolling) and read it directly; other callers pass `revalidateSeconds`.
 
 const SCOREBOARD_URL =
   'https://site.api.espn.com/apis/site/v2/sports/basketball/mens-college-basketball/scoreboard'
@@ -138,8 +139,18 @@ async function fetchGroup(
   }
 }
 
+// The feed groups to read for a day. On a 2027 tournament day every pool game is
+// in the tournament group, so the conference groups would only repeat the same
+// games: seven times the download and parsing, on every live refresh.
+function groupsFor(date: string): Array<[string, number]> {
+  const tournament: [string, number] = ['Tournament', TOURNAMENT_GROUP]
+  return MARCH_2027_DAYS[date] ? [tournament] : [...Object.entries(CONFERENCES), tournament]
+}
+
 export interface ScoreboardFetch {
   events: EspnEvent[]
+  // The day itself could not be read at all, as opposed to a day with no games.
+  unavailable: boolean
   // Conferences whose call failed. A partial slate is still worth showing,
   // but the sync must not delete games it simply failed to fetch, so it needs
   // to know coverage was incomplete.
@@ -160,10 +171,7 @@ export async function fetchDayScoreboard(
   const previousDay = new Date(`${requestedDate}T12:00:00Z`)
   previousDay.setUTCDate(previousDay.getUTCDate() - 1)
   const previousDate = previousDay.toISOString().slice(0, 10)
-  const groups: Array<[string, number]> = [
-    ...Object.entries(CONFERENCES),
-    ['Tournament', TOURNAMENT_GROUP],
-  ]
+  const groups = groupsFor(requestedDate)
 
   // One retry for a group whose request failed: a single slow or dropped
   // ESPN response otherwise marks the whole day's feed incomplete.
@@ -192,6 +200,7 @@ export async function fetchDayScoreboard(
     }
   }
 
+  const unavailable = results.every(({ sourceDate, events }) => sourceDate !== requestedDate || events === null)
   const events = [...byId.values()].filter(({ event, sourceDate }) => {
     if (!Number.isFinite(Date.parse(event.date))) return true
     const playingDate = isTimeTbd(event) ? easternDateOf(event.date) : centralDateOf(event.date)
@@ -200,7 +209,7 @@ export async function fetchDayScoreboard(
     // response so schedule writes still reject a bad feed.
     return playingDate !== sourceDate && PACIFIC_SCOREBOARD_DATE.format(new Date(event.date)) !== sourceDate
   }).map(({ event }) => event).sort((a, b) => a.date.localeCompare(b.date))
-  return { events, failedGroups: [...failedGroups] }
+  return { events, unavailable, failedGroups: [...failedGroups] }
 }
 
 export function eventCompetitors(

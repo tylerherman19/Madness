@@ -2,6 +2,7 @@ import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import ts from 'typescript'
+import * as march2027 from './march2027.ts'
 
 // espn.ts is server-only; load it the way the other route tests do.
 type Espn = {
@@ -13,6 +14,7 @@ const espn: Partial<Espn> = {}
 new Function('require', 'exports', ts.transpileModule(readFileSync(new URL('./espn.ts', import.meta.url), 'utf8'), {
   compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 },
 }).outputText)((name: string) => {
+  if (name === './march2027') return march2027
   assert.equal(name, 'server-only')
   return {}
 }, espn)

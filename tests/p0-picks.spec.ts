@@ -36,13 +36,15 @@ test('an entry an admin eliminates before lock does not expose its hidden pick; 
     await expect(eliminatedPick(viewer)).toHaveCount(0)
   }
 
-  // The day locks and the pick loses: now it is public.
+  // The day locks and the pick loses: now it is public. These rows change
+  // behind the app's back, so the page's shared copy has to run out (a minute).
+  test.setTimeout(150_000)
   expect((await request.post(`${FIXTURE_DB}/__test/lock`)).ok()).toBeTruthy()
   expect((await request.patch(`${FIXTURE_DB}/games?slate_id=eq.${SLATE}`, { data: { result: 'home_win' } })).ok()).toBeTruthy()
   await expect(async () => {
     await anonymous.goto('/')
     await expect(eliminatedPick(anonymous)).toBeVisible({ timeout: 2000 })
-  }).toPass({ timeout: 30000 })
+  }).toPass({ timeout: 90_000 })
   await anonymous.context().browser()?.close()
   await signedIn.context().browser()?.close()
   await other.dispose()
