@@ -51,6 +51,7 @@ function feedFor<T>(url: string, delay: (value: T) => number): Feed<T> {
         onValue: (data) => publish({ data, failed: false, at: Date.now() }),
         onError: () => publish({ failed: true }),
         delay,
+        steady: (data) => !!(data as { hasLiveGames?: boolean }).hasLiveGames,
       })
     },
   }

@@ -32,7 +32,7 @@ const NextResponse = {
     new Response(null, { status: init.status, headers: { ...(init.headers as Record<string, string>), location: String(url) } }),
 }
 const nextServer = { NextResponse }
-const espnModule = load('./espn.ts', { 'server-only': {} })
+const espnModule = load('./espn.ts', { 'server-only': {}, './march2027': march2027 })
 const teams = load('./teams.ts', { './db': {} })
 const feedRules = load('./feedRules.ts', { 'next/server': nextServer })
 
@@ -101,12 +101,22 @@ function harness(route: string, { now, events, testMode = false }: { now: Date; 
     '@/lib/deadline': deadline,
     '@/lib/email': { isDeliverable: () => true },
     '@/lib/espn': { ...espnModule, fetchDayScoreboard: async () => { log.push('espn'); return { events: events ?? [], failedGroups: [] } } },
-    '@/lib/pool': { getPoolConfig: async () => ({ competition_mode: 'regular-season' }) },
     '@/lib/competition': competition,
     '@/lib/seasonData': { loadPicksForSlates: async () => picks },
     '@/lib/alerts': { reportFailure: async (_db: unknown, report: unknown) => { throw new Error(`unexpected failure ${JSON.stringify(report)}`) } },
     '@/lib/teams': teams,
-    '@/lib/sharedData': { getCachedTeamConferences: async () => ({}), getTeamBrandDirectory: async () => ({}) },
+    '@/lib/sharedData': {
+      getCachedTeamConferences: async () => ({}), getTeamBrandDirectory: async () => ({}),
+      readFeedPlayers: async () => players,
+      readFeedContest: async () => ({ slate, pool: { competition_mode: 'regular-season' } }),
+      getFeedContest: async () => ({ slate, pool: { competition_mode: 'regular-season' } }),
+      // Same rule as the real one: a shared copy exists only once the stored lock has passed.
+      getLockedDay: async (day: { locks_at: string }, at: Date) => {
+        if (at < new Date(day.locks_at)) return null
+        log.push('locked-day')
+        return { players, picks, games }
+      },
+    },
     '@/lib/teamBrand': { brandsFor: () => ({}) },
     '@/lib/livePolling': livePolling,
     '@/lib/feedRules': feedRules,
@@ -369,4 +379,16 @@ test('a neutral-site game listed the other way round still credits the real winn
   const other = reversed('70', '60')
   other.competitions[0] = { ...other.competitions[0], neutralSite: false } as typeof other.competitions[0]
   assert.equal((await pickWindowHarness({ '20990319': [other, secondGame], '20990320': [nextEvent] }).window()).pickSlate?.id, 'slate')
+})
+
+test('the feeds use the shared locked-day copy only after the lock, and then read no picks, entries or games', async () => {
+  for (const feed of [sweat, live]) {
+    const before = feed({ now: BEFORE, events: [firstGame(status.pre), secondGame] })
+    await before.get()
+    assert.equal(before.log.includes('locked-day'), false)
+    const after = feed({ now: AFTER, events: [firstGame(status.live, '4', '2'), secondGame] })
+    await after.get()
+    assert.equal(after.log.filter((entry) => entry === 'locked-day').length, 1)
+    assert.deepEqual(after.log.filter((entry) => ['players', 'games', 'picks'].includes(entry)), [])
+  }
 })
