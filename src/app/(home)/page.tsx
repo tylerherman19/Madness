@@ -3,6 +3,7 @@ import { pageMetadata } from '@/lib/site'
 import { getContestCore, getContestStandings, type ContestCore } from '@/lib/dashboard'
 import { haveSignupsClosedCached } from '@/lib/season'
 import { getPoolConfig } from '@/lib/pool'
+import { isMarchCountdown } from '@/lib/march2027'
 import { getEffectiveNow } from '@/lib/testMode'
 import { getContestRefreshProps } from '@/lib/contestUpdate'
 import { slateDeadline } from '@/lib/deadline'
@@ -11,6 +12,7 @@ import { buildTimeline } from '@/lib/timeline'
 import { brandFor } from '@/lib/teamBrand'
 import { capabilitiesFor, sharedRoundPickQuota } from '@/lib/competition'
 import { dayTitle, longDate } from '@/lib/poolTheme'
+import MarchCountdown from '../components/MarchCountdown'
 import PoolShell from '../components/PoolShell'
 import ContestRefresh from '../components/ContestRefresh'
 import LockCountdown from '../components/LockCountdown'
@@ -50,6 +52,9 @@ export default async function Today() {
     new Promise<null>((resolve) => setTimeout(() => resolve(null), 0)),
   ])
   const pool = data?.pool ?? (await getPoolConfig())
+  if (isMarchCountdown(pool)) {
+    return <MarchCountdown pool={pool} account={session?.full_name ?? null} signupsClosed={closed} now={await getEffectiveNow()} refresh={refreshProps} />
+  }
   const mode = pool.competition_mode
   const tournament = capabilitiesFor(mode).showTournamentRounds
   const brands = data?.teamBrands ?? {}

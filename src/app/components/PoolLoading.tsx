@@ -15,13 +15,14 @@ type Variant = 'today' | 'pick' | 'sweat' | 'schedule' | 'grid' | 'page'
 // words that never change (the title, the section names), in the last mode the
 // visitor saw, so the page fills in where it stands instead of jumping.
 export default function PoolLoading({ variant = 'page' }: { variant?: Variant }) {
-  const { mode } = useRememberedMode()
-  const Body = BODIES[variant]
+  const { mode, countdown } = useRememberedMode()
+  // While waiting for March every pool page is the countdown.
+  const Body = countdown && variant !== 'page' ? CountdownBody : BODIES[variant]
   return (
     <div className={s.shell} style={themeStyle(mode)}>
       {/* These pages carry their own action, so the header shows none. */}
       <SiteHeader hideAction={variant === 'today' || variant === 'pick' || variant === 'page'} />
-      {variant !== 'page' && <CarriedTicker />}
+      {variant !== 'page' && !countdown && <CarriedTicker />}
       <main id="main" className={`${s.main} ${variant === 'page' ? s.mainNarrow : ''}`}><Body /></main>
     </div>
   )
@@ -59,6 +60,16 @@ function TodayBody() {
   )
 }
 const SIX = { gridTemplateColumns: 'repeat(6, minmax(0, 1fr))' }
+
+function CountdownBody() {
+  return (
+    <SkeletonRegion label="Loading the countdown">
+      <h1 className={s.title}>March Madness 2027</h1>
+      <p className={s.subtitle}>First games Thursday, March 18</p>
+      <div className={s.marchClock}>{times(4, (i) => <span key={i}><b><Line w={44} /></b><small><Line w={48} /></small></span>)}</div>
+    </SkeletonRegion>
+  )
+}
 
 function PickBody() {
   return (

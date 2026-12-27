@@ -18,7 +18,7 @@ import EliteEightForm from './EliteEightForm'
 import PickForm, { type GameRow, type SavedPick } from './PickForm'
 import PoolShell from '../components/PoolShell'
 import ContestRefresh from '../components/ContestRefresh'
-import { elite2027Window } from '@/lib/march2027'
+import { elite2027Window, isMarchCountdown } from '@/lib/march2027'
 import { slateDeadline } from '@/lib/deadline'
 import Link from 'next/link'
 import { brandsFor, type TeamBrandDirectory } from '@/lib/teamBrand'
@@ -202,6 +202,7 @@ export default async function PickPage() {
   if (!playerId) redirect('/login')
   const [session, pool, refreshProps, data] = await Promise.all([getSession(), poolRead, getContestRefreshProps('pick'), loadPickData(playerId, poolRead)])
   if (!session || session.player_id !== playerId) redirect('/login')
+  if (isMarchCountdown(pool)) redirect('/')
   const mode: CompetitionMode = pool.competition_mode
 
   if (data.kind === 'no-session') redirect('/login')

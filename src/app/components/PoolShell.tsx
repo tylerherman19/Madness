@@ -15,6 +15,7 @@ export default async function PoolShell({
   pick,
   hideAction,
   signupsClosed,
+  countdown = false,
   width = 'wide',
   children,
 }: {
@@ -26,6 +27,8 @@ export default async function PoolShell({
   pick?: PickState
   hideAction?: boolean
   signupsClosed?: boolean
+  // Waiting for March: no page links and no scores, only the page itself.
+  countdown?: boolean
   width?: 'wide' | 'narrow'
   children: React.ReactNode
 }) {
@@ -34,8 +37,8 @@ export default async function PoolShell({
   const widthClass = width === 'narrow' ? s.mainNarrow : ''
   return (
     <div className={s.shell} style={themeStyle(mode)} data-mode={mode}>
-      <SiteHeader mode={mode} seasonYear={seasonYear} account={account} pick={pick} hideAction={hideAction} signupsClosed={signupsClosed} />
-      <LiveTicker sandbox={sandbox} />
+      <SiteHeader mode={mode} seasonYear={seasonYear} account={account} pick={pick} hideAction={hideAction} signupsClosed={signupsClosed} countdown={countdown} />
+      {!countdown && <LiveTicker sandbox={sandbox} />}
       <main id="main" className={`${s.main} ${widthClass}`}>{children}</main>
     </div>
   )

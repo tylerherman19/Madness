@@ -50,6 +50,7 @@ function fixture({
     './operationPolicy': operationPolicy,
     './pool': { getPoolConfig: async () => ({ season_year: 2027, competition_mode: 'regular-season' }) },
     './incidents': { resolveRecoveredForWorkload: async () => {} },
+    './openMarch': {},
     './revalidateContest': { revalidateContest() {} },
     './syncResults': { syncResults: sync },
     './seasonData': {

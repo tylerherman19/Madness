@@ -1,3 +1,5 @@
+import { redirect } from 'next/navigation'
+import { isMarchCountdown } from '@/lib/march2027'
 import {allRows} from '@/lib/db'
 import ContestRefresh from '@/app/components/ContestRefresh'
 import { getContestRefreshProps } from '@/lib/contestUpdate'
@@ -33,6 +35,7 @@ export default async function GridPage() {
   let allPicks: { player_id: string; slate_id: string; team: string }[] = []
   let allGames: { slate_id: string; home_team: string; away_team: string; result: string; tip_time: string; time_tbd: boolean; round_label: string | null }[] = []
   let pool = await getPoolConfig()
+  if (isMarchCountdown(pool)) redirect('/')
   try {
     const supabase = await getDb()
     const [allSlates, playersRes] = await Promise.all([

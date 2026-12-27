@@ -24,3 +24,10 @@ export function revalidateContest({ picksOnly = false }: { picksOnly?: boolean }
   if (!picksOnly) invalidateContestData()
   for (const path of ['/', '/grid', '/sweat', '/pick', '/admin', '/admin/players']) revalidatePath(path)
 }
+
+// A switch between the seasons, or the end of the March countdown, changes what
+// every public page is, including the ones built ahead for everyone.
+export function revalidateModeChange() {
+  revalidateContest()
+  for (const path of ['/schedule', '/login', '/signup']) revalidatePath(path)
+}

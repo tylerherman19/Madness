@@ -18,7 +18,7 @@ export function usePagesAhead(hrefs: string, after: number) {
   const router = useRouter()
   useEffect(() => {
     if (savesData()) return
-    const timer = window.setTimeout(() => { for (const href of hrefs.split(' ')) router.prefetch(href) }, after)
+    const timer = window.setTimeout(() => { for (const href of hrefs.split(' ').filter(Boolean)) router.prefetch(href) }, after)
     return () => window.clearTimeout(timer)
   }, [hrefs, after, router])
 }

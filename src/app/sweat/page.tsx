@@ -1,3 +1,5 @@
+import { redirect } from 'next/navigation'
+import { isMarchCountdown } from '@/lib/march2027'
 import { pageMetadata } from '@/lib/site'
 import SweatBoard, { type MySweatPick } from './SweatBoard'
 import FreshCopy from '@/app/components/FreshCopy'
@@ -19,6 +21,7 @@ export const metadata = pageMetadata('Sweat Board', 'Follow every pick in the Pi
 export default async function SweatPage() {
   const [data, { session, picks }, sandbox] = await Promise.all([getContestCore(), loadViewer(), isTestMode()])
   const pool = data?.pool ?? (await getPoolConfig())
+  if (isMarchCountdown(pool)) redirect('/')
   const mode = pool.competition_mode
   const period = data?.currentPeriod ?? null
   const dayNumber = period ? (data?.periods ?? []).findIndex((p) => p.id === period.id) + 1 : 0

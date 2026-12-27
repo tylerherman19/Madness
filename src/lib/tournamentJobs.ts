@@ -11,9 +11,10 @@ import { getPoolConfig } from './pool'
 import { gradeSlatePicks } from './grading'
 import { loadAll, loadGamesForSlates } from './seasonData'
 import { selectAllIn } from './db'
-import { isMarch2027, MARCH_2027_DAYS, ELITE_2027_SATURDAY, ELITE_2027_SUNDAY } from './march2027'
+import { isMarch2027, isMarchCountdown, MARCH_2027_DAYS, MARCH_2027_START, ELITE_2027_SATURDAY, ELITE_2027_SUNDAY } from './march2027'
 import type { Slate } from '@/types'
 import { revalidateContest } from './revalidateContest'
+import { openMarch } from './openMarch'
 import { resolveRecoveredForWorkload } from './incidents'
 
 export const WORKLOADS = [
@@ -186,6 +187,9 @@ export async function runTournamentJob(
           { skipUnchanged: batch },
         )
         contestChanged ||= response.changed === true
+        // The countdown ends by itself once every opening-day game is verified,
+        // even when some other part of the feed is incomplete.
+        if (isMarchCountdown(pool) && date === MARCH_2027_START) await openMarch(db, now, 'system', response)
         if (
           (!response.ok && !response.error?.startsWith('No games found')) ||
           response.partial?.length

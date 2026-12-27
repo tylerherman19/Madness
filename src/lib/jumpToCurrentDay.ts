@@ -15,7 +15,39 @@ export type JumpResult =
   | { ok: true; toDate: string; toSlateId: string; skippedDates: string[]; resolvedIncidents: number }
   | { ok: false; status: number; code: string; error: string }
 
-const fail = (status: number, code: string, error: string): JumpResult => ({ ok: false, status, code, error })
+const fail = (status: number, code: string, error: string): Extract<JumpResult, { ok: false }> => ({ ok: false, status, code, error })
+
+// First day (today or later) with games whose deadline has not passed. Days not stored yet are fetched.
+export async function findOpenDay(
+  db: SupabaseClient, now: Date, seasonYear: number, after?: string,
+): Promise<{ target: { id: string; date: string } } | Extract<JumpResult, { ok: false }>> {
+  const today = centralDate(now)
+  for (let i = 0; i <= MAX_LOOKAHEAD_DAYS; i++) {
+    const date = new Date(Date.parse(`${today}T12:00:00Z`) + i * 86_400_000).toISOString().slice(0, 10)
+    if (after && date <= after) continue
+    const stored = async () => {
+      const { data: slate, error: slateError } = await db.from('slates').select('id, slate_date, locks_at').eq('season_year', seasonYear).eq('slate_date', date).maybeSingle()
+      if (slateError) throw slateError
+      if (!slate) return null
+      const { data: games, error: gamesError } = await db.from('games').select('*').eq('slate_id', slate.id)
+      if (gamesError) throw gamesError
+      return (games ?? []).length ? { slate, games: games as Game[] } : null
+    }
+    let found = await stored()
+    if (!found) {
+      const synced = await syncSlateFromEspn(db, date.replaceAll('-', ''), seasonYear)
+      if (synced.partial?.length || (!synced.ok && !synced.error?.startsWith('No games found'))) {
+        return fail(502, 'schedule-incomplete', `The schedule for ${longDate(date)} could not be loaded completely. Try again in a few minutes.`)
+      }
+      if (synced.reviewGames?.length) return fail(409, 'schedule-review', `The schedule for ${longDate(date)} needs review on the Schedule page before it can become the active day.`)
+      found = await stored()
+    }
+    if (!found) continue
+    const deadline = slateDeadline(found.slate, found.games)
+    if (deadline && deadline.getTime() > now.getTime()) return { target: { id: found.slate.id, date } }
+  }
+  return fail(409, 'no-open-day', `No upcoming day with games and an open pick deadline was found in the next ${MAX_LOOKAHEAD_DAYS} days. Check the Schedule page.`)
+}
 
 // "Jump to the current day": make the first day whose pick deadline has not passed the active day,
 // skipping every day in between. Skipped days are not assigned and nobody is eliminated for them:
@@ -37,34 +69,9 @@ export async function jumpToCurrentDay(
       `${current?.unpicked} alive ${current?.unpicked === 1 ? 'entry has' : 'entries have'} no pick for ${longDate(active.slate_date)}. Jumping skips that day: those entries are NOT given a pick and are NOT eliminated for it. Confirm to skip it anyway.`)
   }
 
-  // First day (today or later) with games whose deadline has not passed. Days not stored yet are fetched.
-  const today = centralDate(now)
-  let target: { id: string; date: string } | null = null
-  for (let i = 0; i <= MAX_LOOKAHEAD_DAYS && !target; i++) {
-    const date = new Date(Date.parse(`${today}T12:00:00Z`) + i * 86_400_000).toISOString().slice(0, 10)
-    if (date <= active.slate_date) continue
-    const stored = async () => {
-      const { data: slate, error: slateError } = await db.from('slates').select('id, slate_date, locks_at').eq('season_year', active.season_year).eq('slate_date', date).maybeSingle()
-      if (slateError) throw slateError
-      if (!slate) return null
-      const { data: games, error: gamesError } = await db.from('games').select('*').eq('slate_id', slate.id)
-      if (gamesError) throw gamesError
-      return (games ?? []).length ? { slate, games: games as Game[] } : null
-    }
-    let found = await stored()
-    if (!found) {
-      const synced = await syncSlateFromEspn(db, date.replaceAll('-', ''), active.season_year)
-      if (synced.partial?.length || (!synced.ok && !synced.error?.startsWith('No games found'))) {
-        return fail(502, 'schedule-incomplete', `The schedule for ${longDate(date)} could not be loaded completely. Try again in a few minutes.`)
-      }
-      if (synced.reviewGames?.length) return fail(409, 'schedule-review', `The schedule for ${longDate(date)} needs review on the Schedule page before it can become the active day.`)
-      found = await stored()
-    }
-    if (!found) continue
-    const deadline = slateDeadline(found.slate, found.games)
-    if (deadline && deadline.getTime() > now.getTime()) target = { id: found.slate.id, date }
-  }
-  if (!target) return fail(409, 'no-open-day', `No upcoming day with games and an open pick deadline was found in the next ${MAX_LOOKAHEAD_DAYS} days. Check the Schedule page.`)
+  const found = await findOpenDay(db, now, active.season_year, active.slate_date)
+  if (!('target' in found)) return found
+  const { target } = found
 
   const { data: skipped, error: skippedError } = await db.from('slates').select('slate_date').eq('season_year', active.season_year).gte('slate_date', active.slate_date).lt('slate_date', target.date).order('slate_date')
   if (skippedError) throw skippedError

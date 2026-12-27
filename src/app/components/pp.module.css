@@ -609,3 +609,9 @@
 /* Screen-reader text inside cells must not widen the page. */
 .gridWrap { position: relative; }
 .gridTable td { position: relative; }
+
+/* The wait for March: a countdown and a login. */
+.marchClock { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); max-width: 480px !important; margin-top: 22px; padding: 22px 12px; box-sizing: border-box; border-radius: var(--pp-radius); background: var(--pp-head); color: var(--pp-on-dark); text-align: center; }
+.marchClock b { display: block; font-family: var(--pp-display); font-weight: var(--pp-heavy); font-size: var(--pp-text-3xl); line-height: 1; }
+.marchClock small { display: block; margin-top: 4px; font-size: var(--pp-text-sm); color: var(--pp-on-dark-2); }
+@media (max-width: 760px) { .marchClock { margin-top: 14px; padding: 16px 8px; } .marchClock b { font-size: var(--pp-text-2xl); } }
