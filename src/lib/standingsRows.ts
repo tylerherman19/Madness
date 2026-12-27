@@ -2,6 +2,7 @@ import 'server-only'
 import type { StandingRow } from '@/types'
 import type { PickPeriod } from './competition'
 import { brandFor, type TeamBrand, type TeamBrandDirectory } from './teamBrand'
+import { eliminationFallback } from './standings'
 import { weekdayDay } from './poolTheme'
 import type { PackedAlive, PackedOut, PackedStandings } from './standingsWire'
 
@@ -58,7 +59,8 @@ export function buildStandingsRows({
       const packed: PackedAlive = { n: row.full_name, ...(me && { me: 1 as const }), ...(teams.length && { t: teams }), ...(state && { s: state }), ...seed }
       alive.push(Object.keys(packed).length === 1 ? row.full_name : packed)
     } else if (row.status === 'eliminated') {
-      const teams = row.losing_picks ?? []
+      const fallback = row.losing_picks?.length ? null : eliminationFallback(row.elimination_reason)
+      const teams = fallback?.teams ?? row.losing_picks ?? []
       const period = row.elimination_slate != null ? periodByNumber.get(row.elimination_slate) : undefined
       if (period) outLabels[period.number] = `Out ${weekdayDay(period.date)}`
       for (const team of teams) used.add(team)
@@ -67,7 +69,7 @@ export function buildStandingsRows({
         ...(me && { me: 1 as const }),
         ...(period && { o: period.number }),
         ...(teams.length && { t: teams }),
-        ...(!teams.length && row.elimination_reason && { r: row.elimination_reason }),
+        ...(fallback?.note && { r: fallback.note }),
         ...seed,
       }
       out.push(Object.keys(packed).length === 1 ? row.full_name : packed)

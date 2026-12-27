@@ -14,6 +14,14 @@ test('day four is under way for anyone with the link', async ({ page }) => {
   await page.goto('/')
   await expect(page.getByRole('heading', { name: 'Round of 32, Day 4' })).toBeVisible()
   await expect(page.getByText(/^1\d\d of 500 still alive$/)).toBeVisible()
+  // Everyone knocked out, today included, is listed with the logo of the team that lost.
+  const out = page.getByRole('table', { name: 'Eliminated entries' })
+  await page.locator('input[placeholder="Find an entry"]:enabled').fill('Adam')
+  await expect(out.getByText('Ohio State')).toBeVisible()
+  const people = out.getByRole('row').filter({ hasText: 'Adam' })
+  await expect(people.locator('img[src*="/teamlogos/"]')).toHaveCount(await people.count())
+  await expect(page.getByText(/Slate \d/)).toHaveCount(0)
+  await page.locator('input[placeholder="Find an entry"]:enabled').fill('')
   // The day has locked, so By team lists the teams picked, each with its real logo.
   await page.getByRole('tab', { name: 'By team' }).click()
   for (const name of ['Entries still alive', 'Eliminated entries']) {
