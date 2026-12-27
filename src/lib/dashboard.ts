@@ -21,6 +21,8 @@ import { currentPickDays, elite2027Window, isMarch2027, MARCH_2027_DAYS } from '
 import { compareBySeedTotal, revealedLosingPicks, seedTotalsByPlayer } from './standings'
 import { loadAll, loadGamesForSlates, loadPicksForSlates, seasonYearOf } from './seasonData'
 import { isPickRevealed, slateDeadline } from './deadline'
+import { demoMode } from './demo/mode'
+import { demoTime } from './demo/time'
 import { getDb, getEffectiveNow } from './testMode'
 import { CONTEST_TAG } from './cacheTags'
 import { clientFor, getTeamBrandDirectory, schemaOf, type Schema } from './sharedData'
@@ -226,7 +228,8 @@ async function readActiveDay(schema: Schema, slateId: string | null, revealed: b
   const empty: ActiveDay = { v: randomUUID(), slateId, games: [], revealed: false, submitters: [], picks: [] }
   if (!slateId) return empty
   const db = clientFor(schema)
-  const now = nowIso ? new Date(nowIso) : new Date()
+  // The demo's day is locked by the demo's own clock, not today's date.
+  const now = nowIso ? new Date(nowIso) : new Date(demoMode() ? demoTime(Date.now()) : Date.now())
   const [slateRes, gamesRes, paired] = await Promise.all([
     db.from('slates').select('id, locks_at').eq('id', slateId).maybeSingle(),
     db.from('games').select('*').eq('slate_id', slateId),

@@ -57,6 +57,16 @@ export function parseTeamDirectory(payload: unknown): TeamBrandDirectory {
   return directory
 }
 
+// ESPN's logo files are 500px wide and the pages draw them at 18 to 48px. ESPN
+// also serves the same mark resized; ask for one sharp on a 3x phone screen,
+// in two sizes so pages share the browser's copies.
+export function logoAt(url: string, size: number): string {
+  const path = /^https:\/\/a\.espncdn\.com(\/i\/teamlogos\/[\w./-]+\.png)$/.exec(url)?.[1]
+  if (!path) return url
+  const pixels = size <= 26 ? 80 : 144
+  return `https://a.espncdn.com/combiner/i?img=${path}&w=${pixels}&h=${pixels}`
+}
+
 // Only the teams a page actually shows, so the browser isn't sent all ~360.
 // A team missing from the directory is left out and renders through
 // brandFor()'s fallback, exactly as it would with the full directory.
