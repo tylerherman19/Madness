@@ -52,6 +52,7 @@ export default function SiteHeader({
   account,
   pick,
   hideAction = false,
+  countdown,
 }: {
   signupsClosed?: boolean // when the page read it; otherwise the header asks
   mode?: CompetitionMode
@@ -62,16 +63,19 @@ export default function SiteHeader({
   pick?: PickState
   // The page shows the same action itself (Today's entry strip).
   hideAction?: boolean
+  // Waiting for March: the pool pages are closed, so the header has no links to them.
+  countdown?: boolean
 }) {
   const scope = usePoolMode()
   const last = useRememberedMode()
   const knownMode = mode ?? scope.mode
   const knownYear = seasonYear ?? scope.seasonYear
+  const waiting = countdown ?? scope.countdown ?? (knownMode ? false : last.countdown ?? false)
   // Loading screens know nothing yet; they borrow the last page's colors.
   const shownMode = knownMode ?? last.mode
   useEffect(() => {
-    if (knownMode) rememberMode(knownMode, knownYear)
-  }, [knownMode, knownYear])
+    if (knownMode) rememberMode(knownMode, knownYear, waiting)
+  }, [knownMode, knownYear, waiting])
   const viewer = useViewer(account === undefined ? undefined : { name: account, pick, signupsClosed })
   const path = usePathname() ?? '/'
   const [menuOpen, setMenuOpen] = useState(false)
@@ -87,7 +91,7 @@ export default function SiteHeader({
   // On a phone the links only exist once the menu is open. The two pages that
   // are the same for everyone are fetched ahead anyway (a computer's visible
   // links already do this), so they open at once.
-  usePagesAhead(SHARED_PAGES, 1_500)
+  usePagesAhead(waiting ? '' : SHARED_PAGES, 1_500)
 
   // Phone menu: closes itself when any link in it is followed.
   const closeOnLink = (event: React.MouseEvent) => {
@@ -98,7 +102,8 @@ export default function SiteHeader({
   const found = actionFor(viewer)
   const action = found && !hideAction && found.href !== path ? found : null
   const closed = signupsClosed ?? viewer?.signupsClosed ?? true
-  const join = viewer && !signedIn && !closed
+  const pages = waiting ? [] : links
+  const join = viewer && !signedIn && !closed && !waiting
     ? <Link href="/signup" aria-current={path === '/signup' ? 'page' : undefined}>Join pool</Link>
     : null
   const logout = signedIn ? <LogoutButton /> : null
@@ -111,7 +116,7 @@ export default function SiteHeader({
           <span className={s.brandName}>Pick and Pray</span>
         </Link>
         <nav className={s.nav} aria-label="Pool">
-          {links.map((link) => (
+          {pages.map((link) => (
             <Link key={link.href} href={link.href} aria-current={isCurrent(path, link.href) ? 'page' : undefined}>
               {link.label}
             </Link>
@@ -124,7 +129,7 @@ export default function SiteHeader({
           : found === undefined && !hideAction
             ? <span className={`${s.headerAction} ${s.headerActionPending}`} aria-hidden="true" />
             : null}
-        <button
+        {(!waiting || signedIn) && <button
           type="button"
           className={s.menuButton}
           aria-label={menuOpen ? 'Close menu' : 'Open menu'}
@@ -133,12 +138,12 @@ export default function SiteHeader({
           onClick={() => setMenuOpen(!menuOpen)}
         >
           <span /><span /><span />
-        </button>
+        </button>}
       </div>
-      {menuOpen && (
+      {menuOpen && (!waiting || signedIn) && (
         <nav id="site-menu" className={s.siteMenu} aria-label="Menu" onClick={closeOnLink}>
           {signedIn && <div className={s.siteMenuName}>Signed in as {viewer?.name}</div>}
-          {links.map((link) => (
+          {pages.map((link) => (
             <Link key={link.href} href={link.href} ahead={link.href === '/sweat' ? 0 : undefined} aria-current={isCurrent(path, link.href) ? 'page' : undefined}>
               {link.label}
             </Link>

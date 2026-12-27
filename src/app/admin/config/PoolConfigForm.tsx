@@ -146,14 +146,21 @@ function ModeSwitchDialog({
   onCancel,
   onConfirm,
   busy,
+  error,
+  mustArchive,
+  countdown,
 }: {
   from: CompetitionMode
   to: CompetitionMode
+  error: string
+  mustArchive: boolean
+  countdown: boolean // the 2027 tournament waits behind a countdown until March 18
   onCancel: () => void
   onConfirm: () => void
   busy: boolean
 }) {
   const toTournament = to === 'march-madness'
+  const [typed, setTyped] = useState('')
   return (
     <Modal titleId="mode-switch-title" onClose={onCancel} width="max-w-lg">
       <div className="rounded-xl border border-line bg-surface p-6">
@@ -161,17 +168,32 @@ function ModeSwitchDialog({
           Switch to {MODE_LABEL[to]} Mode?
         </p>
         <p className="mt-3 text-sm leading-relaxed text-ink">
-          {toTournament
+          {countdown
+            ? toTournament
+              ? 'Players will only see a login and a countdown to March 18. New players can still join. Picks open by themselves once the March 18 matchups are confirmed.'
+              : 'The countdown goes away and the pool returns to regular-season game days.'
+            : toTournament
             ? 'Tournament-specific round names, seeds, bracket information, and scheduling will become active.'
             : 'Tournament rounds, seeds, regions, and bracket context will be hidden. The pool returns to game-day organisation and regular-season terminology.'}
         </p>
-        <p className="mt-3 text-sm leading-relaxed text-ink">
-          Existing users, picks, and pool history will <strong className="text-ink">NOT</strong> be
-          deleted. This changes how the same survivor history is organised and displayed.
-        </p>
+        {!mustArchive && <p className="mt-3 text-sm leading-relaxed text-ink">
+          {countdown
+            ? 'Everyone who has joined keeps their entry.'
+            : <>Existing users, picks, and pool history will <strong className="text-ink">NOT</strong> be
+          deleted. This changes how the same survivor history is organised and displayed.</>}
+        </p>}
         <p className="mt-3 text-xs text-muted">
-          Currently {MODE_LABEL[from]}. You can switch back at any time.
+          Currently {MODE_LABEL[from]}. You can switch back {countdown && toTournament ? 'until picks open' : 'at any time'}.
         </p>
+        {error && (
+          <p role="alert" className="mt-4 rounded-lg px-3 py-2 text-sm" style={{ background: 'var(--danger-tint)', color: 'var(--danger)' }}>{error}</p>
+        )}
+        {mustArchive && (
+          <label className="mt-4 block text-sm text-ink">
+            Type START FRESH to archive them and switch
+            <input className={SELECT_CLASS} value={typed} onChange={(e) => setTyped(e.target.value)} disabled={busy} autoComplete="off" />
+          </label>
+        )}
         <div className="mt-6 flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">
           <button
             type="button"
@@ -184,11 +206,11 @@ function ModeSwitchDialog({
           <button
             type="button"
             onClick={onConfirm}
-            disabled={busy}
+            disabled={busy || (mustArchive && typed !== 'START FRESH')}
             className="rounded-lg px-4 py-2 text-sm font-semibold text-on-accent disabled:opacity-60"
             style={{ background: 'var(--accent)' }}
           >
-            {busy ? 'Switching…' : 'Switch Mode'}
+            {busy ? 'Switching…' : mustArchive ? 'Archive and switch' : 'Switch Mode'}
           </button>
         </div>
       </div>
@@ -203,15 +225,18 @@ export default function PoolConfigForm({ pool }: { pool: PoolConfig }) {
   const [saving, setSaving] = useState(false)
   const [error, setError] = useState('')
   const [saved, setSaved] = useState('')
+  const [switched, setSwitched] = useState('') // shown by the mode control, not down by Save
+  const [mustArchive, setMustArchive] = useState(false)
 
   const set = <K extends keyof PoolConfig>(key: K, value: PoolConfig[K]) => {
     setDraft((d) => ({ ...d, [key]: value }))
     setSaved('')
+    setSwitched('')
   }
 
   const dirty = JSON.stringify(draft) !== JSON.stringify(pool)
 
-  async function save(patch: Partial<PoolConfig>, note: string) {
+  async function save(patch: Partial<PoolConfig> & { confirmation?: string }, note: string, tell = setSaved) {
     setSaving(true)
     setError('')
     try {
@@ -223,10 +248,11 @@ export default function PoolConfigForm({ pool }: { pool: PoolConfig }) {
       const data = await res.json()
       if (!res.ok) {
         setError(data.error || 'Failed to save')
+        if (data.code === 'archive-required') setMustArchive(true)
         return false
       }
       setDraft(data.pool)
-      setSaved(note)
+      tell(data.warning ? `${note} ${data.warning}` : note)
       router.refresh()
       return true
     } catch {
@@ -259,8 +285,18 @@ export default function PoolConfigForm({ pool }: { pool: PoolConfig }) {
 
   async function confirmModeSwitch() {
     if (!pendingMode) return
-    const ok = await save({ competition_mode: pendingMode }, `Now running in ${MODE_LABEL[pendingMode]} mode.`)
-    if (ok) setPendingMode(null)
+    const ok = await save(
+      { competition_mode: pendingMode, ...(mustArchive ? { confirmation: 'START FRESH' } : {}) },
+      `Now running in ${MODE_LABEL[pendingMode]} mode.`,
+      setSwitched
+    )
+    if (ok) closeDialog()
+  }
+
+  function closeDialog() {
+    setPendingMode(null)
+    setMustArchive(false)
+    setError('')
   }
 
   const mode = draft.competition_mode
@@ -280,10 +316,15 @@ export default function PoolConfigForm({ pool }: { pool: PoolConfig }) {
             disabled={saving}
             onChange={(next) => {
               if (next === mode) return
+              setError('')
+              setSaved('')
+              setSwitched('')
               setPendingMode(next)
             }}
           />
         </div>
+
+        {switched && <p role="status" className="mt-3 text-sm text-success">{switched}</p>}
 
         <div className="mt-4 grid gap-3 sm:grid-cols-2">
           {(['regular-season', 'march-madness'] as CompetitionMode[]).map((m) => (
@@ -431,7 +472,7 @@ export default function PoolConfigForm({ pool }: { pool: PoolConfig }) {
           </ol>
         </div>
 
-        {error && (
+        {error && !pendingMode && (
           <p role="alert" className="rounded-lg px-3 py-2 text-sm" style={{ background: 'var(--danger-tint)', color: 'var(--danger)' }}>
             {error}
           </p>
@@ -457,7 +498,10 @@ export default function PoolConfigForm({ pool }: { pool: PoolConfig }) {
           from={mode}
           to={pendingMode}
           busy={saving}
-          onCancel={() => setPendingMode(null)}
+          error={error}
+          mustArchive={mustArchive}
+          countdown={pool.season_year === 2027}
+          onCancel={closeDialog}
           onConfirm={confirmModeSwitch}
         />
       )}

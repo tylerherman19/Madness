@@ -6,7 +6,7 @@ import { getPoolConfig } from './pool'
 import { slateDeadline } from './deadline'
 import { CONTEST_TAG } from './cacheTags'
 import { clientFor, schemaOf, type Schema } from './sharedData'
-import { isMarch2027, MARCH_2027_START } from './march2027'
+import { isMarch2027, isMarchCountdown, MARCH_2027_FIRST_TIP, MARCH_2027_START } from './march2027'
 import type { Game } from '@/types'
 
 export interface SignupCutoff {
@@ -35,6 +35,7 @@ export async function getSignupCutoff(db?: SupabaseClient): Promise<SignupCutoff
   // Preserve the pre-season path when no pool or active slate exists.
   if (!activeSlate) {
     const pool = await getPoolConfig(supabase)
+    if (isMarchCountdown(pool)) return { cutoff: new Date(MARCH_2027_FIRST_TIP), seasonYear: 2027, slateNumber: 1 }
     if (isMarch2027(pool)) return { cutoff: new Date(0), seasonYear: 2027, slateNumber: 1 }
     return null
   }

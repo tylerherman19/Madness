@@ -1,3 +1,5 @@
+import { redirect } from 'next/navigation'
+import { isMarchCountdown } from '@/lib/march2027'
 import { pageMetadata } from '@/lib/site'
 import PoolShell from '@/app/components/PoolShell'
 import { isTestMode } from '@/lib/testMode'
@@ -199,6 +201,7 @@ export const metadata = pageMetadata('Game Schedule', 'See the current college b
 
 export default async function SchedulePage() {
   const pool = await getPoolConfig()
+  if (isMarchCountdown(pool)) redirect('/')
   const [{ days }, teamBrands] = await Promise.all([getScheduleData(pool.competition_mode), getTeamBrandDirectory()])
   // Only the teams on the schedule, not ESPN's whole directory.
   const brands = brandsFor(days.flatMap((day) => day.games.flatMap((game) => [game.homeAbbr, game.awayAbbr])), teamBrands)

@@ -11,9 +11,9 @@ import { getPoolConfig } from './pool'
 import { gradeSlatePicks } from './grading'
 import { loadAll, loadGamesForSlates } from './seasonData'
 import { selectAllIn } from './db'
-import { isMarch2027, MARCH_2027_DAYS, ELITE_2027_SATURDAY, ELITE_2027_SUNDAY } from './march2027'
+import { isMarch2027, isMarchCountdown, MARCH_2027_DAYS, MARCH_2027_START, ELITE_2027_SATURDAY, ELITE_2027_SUNDAY } from './march2027'
 import type { Slate } from '@/types'
-import { revalidateContest } from './revalidateContest'
+import { revalidateContest, revalidateModeChange } from './revalidateContest'
 import { resolveRecoveredForWorkload } from './incidents'
 
 export const WORKLOADS = [
@@ -192,6 +192,12 @@ export async function runTournamentJob(
         )
           throw new Error(response.error ?? `Schedule feed incomplete for ${date}: ${response.partial?.join(', ')}`)
         responses.push(response)
+        // The countdown ends by itself once every opening-day game is verified.
+        if (isMarchCountdown(pool) && date === MARCH_2027_START && response.slateId && !response.reviewGames?.length) {
+          const opened = await db.rpc('open_march_2027', { p_slate: response.slateId, p_actor: 'system' })
+          if (opened.error) throw opened.error
+          if (opened.data) revalidateModeChange()
+        }
       }
       progress = responses[0]
     } else if (kind === 'assignment') {

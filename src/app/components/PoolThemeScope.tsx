@@ -1,5 +1,6 @@
 import { connection } from 'next/server'
 import { getPoolConfig } from '@/lib/pool'
+import { isMarchCountdown } from '@/lib/march2027'
 import { themeStyle } from '@/lib/poolTheme'
 import { PoolModeProvider } from './PoolMode'
 import s from './pp.module.css'
@@ -14,7 +15,7 @@ export default async function PoolThemeScope({ children, prerender = false }: { 
   if (!prerender) await connection()
   const pool = await getPoolConfig()
   return (
-    <PoolModeProvider mode={pool.competition_mode} seasonYear={pool.season_year}>
+    <PoolModeProvider mode={pool.competition_mode} seasonYear={pool.season_year} countdown={isMarchCountdown(pool)}>
       <div className={s.shell} style={themeStyle(pool.competition_mode)} data-mode={pool.competition_mode}>{children}</div>
     </PoolModeProvider>
   )

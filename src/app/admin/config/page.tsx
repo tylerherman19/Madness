@@ -1,4 +1,4 @@
-import { MARCH_2027_START } from '@/lib/march2027'
+import { isMarch2027, isMarchCountdown, MARCH_2027_START } from '@/lib/march2027'
 import StartTournament from './StartTournament'
 import { getDb, getEffectiveNow } from '@/lib/testMode'
 import { loadAll, loadGamesForSlates } from '@/lib/seasonData'
@@ -66,7 +66,14 @@ export default async function PoolConfigPage() {
         <PoolConfigForm pool={pool} />
       )}
 
-      {pool.id && <StartTournament poolId={pool.id} slates={futureSlates} march2027={pool.season_year === 2027} />}
+      {isMarchCountdown(pool) && (
+        <section className="rounded-xl border border-line bg-surface p-5">
+          <h2 className="font-semibold">Counting down to March 18</h2>
+          <p className="mt-1 text-sm text-muted">Players see a login and a countdown, and new players can join. Picks open by themselves once all 16 March 18 games have confirmed teams, seeds and tip times, which is usually the night of March 17. You can switch back to Regular Season until then.</p>
+        </section>
+      )}
+
+      {pool.id && !isMarch2027(pool) && <StartTournament poolId={pool.id} slates={futureSlates} march2027={pool.season_year === 2027} />}
 
       {/* What the current format turns on. Reading the capability table back
           to the administrator is the fastest way to answer "what does this

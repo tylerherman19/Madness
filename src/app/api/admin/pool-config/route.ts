@@ -1,10 +1,12 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { revalidatePath } from 'next/cache'
-import { invalidateContestData } from '@/lib/revalidateContest'
-import { getDb } from '@/lib/testMode'
+import { invalidateContestData, revalidateModeChange } from '@/lib/revalidateContest'
+import { findOpenDay } from '@/lib/jumpToCurrentDay'
+import { getDb, getEffectiveNow } from '@/lib/testMode'
+import { adminSessionId } from '@/lib/session'
 import { requireAdmin, isUuid } from '@/lib/api'
 import { logAudit } from '@/lib/audit'
-import { getPoolConfig, updatePoolConfig, type PoolConfigPatch } from '@/lib/pool'
+import { getPoolConfig, readPoolConfig, updatePoolConfig, type PoolConfigPatch } from '@/lib/pool'
 import { isMarch2027, MARCH_2027_START } from '@/lib/march2027'
 import { serverError } from '@/lib/alerts'
 import {
@@ -12,6 +14,7 @@ import {
   POOL_STATUSES,
   MODE_LABEL,
   type CompetitionMode,
+  type PoolConfig,
   type PoolStatus,
 } from '@/lib/competition'
 
@@ -32,6 +35,48 @@ function pickEnum<T extends string>(
   const value = body[key]
   if (typeof value !== 'string' || !allowed.includes(value)) return null
   return value as T
+}
+
+// Moving to or from the 2027 tournament opens a separate contest in one
+// database transaction (migration 051), so it never goes through the settings patch.
+async function switchMode(
+  db: Awaited<ReturnType<typeof getDb>>,
+  current: PoolConfig,
+  mode: CompetitionMode,
+  confirmation: unknown,
+) {
+  const { data, error } = await db.rpc('switch_madness_mode', {
+    p_expected_pool_id: current.id,
+    p_mode: mode,
+    p_archive: confirmation === 'START FRESH',
+    p_admin_session: await adminSessionId(),
+  })
+  if (error?.code === 'P0001') return NextResponse.json({ error: error.message }, { status: 409 })
+  if (error?.code === 'PGRST202') {
+    return NextResponse.json({ error: 'The database needs update 051 before the mode can be switched. Nothing was changed.' }, { status: 409 })
+  }
+  if (error) return serverError('api/admin/pool-config', error, 'Could not switch the mode. Nothing was changed.')
+  if (!data.ok) {
+    return NextResponse.json({
+      code: 'archive-required',
+      error: `This contest already has ${data.entries} ${data.entries === 1 ? 'entry' : 'entries'} and ${data.picks} ${data.picks === 1 ? 'pick' : 'picks'}. Switching archives them, and everyone registers again for March.`,
+    }, { status: 409 })
+  }
+
+  // Back in the regular season the pool needs a day to play. The switch itself
+  // has already happened, so a schedule problem here is a warning, not a failure.
+  let warning: string | undefined
+  if (mode === 'regular-season') {
+    warning = 'No game day is active yet. Choose one on the Schedule page.'
+    try {
+      const found = await findOpenDay(db, await getEffectiveNow(), 2027)
+      if ('target' in found && !(await db.rpc('activate_slate', { p_slate_id: found.target.id })).error) warning = undefined
+    } catch (cause) {
+      console.warn('no game day after mode switch:', cause instanceof Error ? cause.message : cause)
+    }
+  }
+  revalidateModeChange()
+  return NextResponse.json({ ok: true, pool: await readPoolConfig(db), mode_changed: true, warning })
 }
 
 export async function POST(req: NextRequest) {
@@ -109,6 +154,13 @@ export async function POST(req: NextRequest) {
     }
 
     const next = { ...current, ...patch }
+    if (next.competition_mode !== current.competition_mode && current.season_year === 2027) {
+      if (Object.keys(patch).length > 1) return NextResponse.json({ error: 'Switch the mode on its own, then change other settings.' }, { status: 400 })
+      return await switchMode(supabase, current, next.competition_mode, body.confirmation)
+    }
+    if (isMarch2027(current) && next.status !== current.status && (current.status === 'upcoming' || next.status === 'upcoming')) {
+      return NextResponse.json({ error: 'The countdown ends by itself when the March 18 games are confirmed. Its status cannot be changed by hand.' }, { status: 409 })
+    }
     if (isMarch2027(next) && (!isMarch2027(current) || next.starts_on !== MARCH_2027_START ||
       next.pick_frequency !== 'every-game-day' || next.auto_pick_behavior !== 'highest-seed' || next.tiebreaker !== 'seed-total')) {
       return NextResponse.json({ error: 'The 2027 tournament starts March 18 with the published rules. To open it, use Archive and start March Madness.' }, { status: 409 })
