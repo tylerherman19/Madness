@@ -11,7 +11,7 @@ const SYSTEM_LINKS: [string,string][]=[['/admin/system','Status'],['/admin/audit
 // Every technical sub-view lives under Advanced details; Email has its own entry.
 const isCurrent=(path:string,href:string)=>href==='/admin/system/advanced'?path.startsWith('/admin/system/')&&!path.startsWith('/admin/system/email'):path===href
 
-export default function AdminNav({ testMode }: { testMode: boolean }) {
+export default function AdminNav({ testMode, testing = true }: { testMode: boolean; testing?: boolean }) {
   const [menuOpen, setMenuOpen] = useState(false)
   const path = usePathname()
 
@@ -33,9 +33,9 @@ export default function AdminNav({ testMode }: { testMode: boolean }) {
               {label}
             </Link>
           ))}
-          <Link href="/admin/testing" aria-current={path === '/admin/testing' ? 'page' : undefined} className={testMode ? 'is-testing' : ''}>
+          {testing && <Link href="/admin/testing" aria-current={path === '/admin/testing' ? 'page' : undefined} className={testMode ? 'is-testing' : ''}>
             Testing{testMode ? ' ●' : ''}
-          </Link>
+          </Link>}
         </div>
         <div className="admin-logout">
           <AdminLogoutButton />
@@ -66,14 +66,14 @@ export default function AdminNav({ testMode }: { testMode: boolean }) {
                 {label}
               </Link>
             ))}
-            <Link
+            {testing && <Link
               href="/admin/testing"
               aria-current={path === '/admin/testing' ? 'page' : undefined}
               className={testMode ? 'is-testing' : ''}
               onClick={() => setMenuOpen(false)}
             >
               Testing{testMode ? ' ●' : ''}
-            </Link>
+            </Link>}
             <div className="admin-mobile-logout">
               <AdminLogoutButton />
             </div>

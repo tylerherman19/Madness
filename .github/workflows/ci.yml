@@ -58,6 +58,9 @@ jobs:
       - name: Pre-migration compatibility browser tests
         run: npm run test:e2e:legacy
 
+      - name: Roadshow demo
+        run: npm run test:demo
+
       - name: Lint
         run: npx eslint
 

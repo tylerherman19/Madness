@@ -20,11 +20,13 @@ export default function ContestRefresh({ sandbox, view, initial, deadline, serve
   useFreshCopy(serverNow, personal)
 
   useEffect(() => {
+    const offset = sandbox && serverNow ? Date.parse(serverNow) - Date.now() : countdownOffsetMs(serverNow, Date.now())
+    const now = () => Date.now() + offset
     let version = initial ? updateVersion(initial, view) : null
     // A page kept from an earlier visit, or built ahead, is shown at once and
     // asks straight away whether it is out of date. Only on arrival, so a copy
     // that comes back just as old cannot keep asking.
-    const old = !checkedAge.current && !!initial && !!serverNow && Date.now() - Date.parse(serverNow) > FRESH_MS
+    const old = !checkedAge.current && !!initial && !!serverNow && now() - Date.parse(serverNow) > FRESH_MS
     checkedAge.current = true
     let lastRefresh = old ? 0 : Date.now()
     const refresh = (minimumAge: number) => {
@@ -33,8 +35,6 @@ export default function ContestRefresh({ sandbox, view, initial, deadline, serve
       router.refresh()
       return true
     }
-    const offset = sandbox && serverNow ? Date.parse(serverNow) - Date.now() : countdownOffsetMs(serverNow, Date.now())
-    const now = () => Date.now() + offset
     const stopPolling = pollWhileVisible({
       load: (signal) => fetchPollValue<ContestUpdate | null>(sandbox ? '/api/contest-update?sandbox=1' : '/api/contest-update', signal),
       initialDelay: old ? 0 : contestPollMs(initial, now(), view),

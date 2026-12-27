@@ -2,7 +2,7 @@ import { tournamentReliabilityEnabled, automationEnabled } from '@/lib/automatio
 import Link from 'next/link'
 import { redirect, notFound } from 'next/navigation'
 import { getAdminSession } from '@/lib/session'
-import { getDb, isTestMode } from '@/lib/testMode'
+import { getDb, getEffectiveNow, isTestMode } from '@/lib/testMode'
 import Actions from '../Actions'
 import Controls from '../../operations/Controls'
 import { describeIncident } from '@/lib/incidentText'
@@ -70,7 +70,8 @@ export default async function SystemView({
   if (!views[view]) notFound()
   const query = await searchParams,
     page = Math.max(0, Number(query.page) || 0),
-    db = await getDb()
+    db = await getDb(),
+    observed = await getEffectiveNow()
   const ready =
     process.env.EMAILS_ENABLED === 'true' &&
     process.env.OUTBOX_DELIVERY_ENABLED === 'true' &&
@@ -105,7 +106,7 @@ export default async function SystemView({
         <p><strong>{ready ? 'Email sending is switched on in this environment.' : 'Email is switched off.'}</strong> {ready ? '' : 'Nothing is being sent, and the controls below cannot turn sending on.'}</p>
       )}
       {!tournamentReliabilityEnabled()&&<p>New tournament operations are awaiting schema verification and activation. Player picks continue through the existing acceptance path. Email sending remains controlled by the master switch.</p>}
-      <p>Observed {stamp(new Date().toISOString())}. All times are Central.</p>
+      <p>Observed {stamp(observed.toISOString())}. All times are Central.</p>
     </>
   )
   if (unavailable)
@@ -152,7 +153,7 @@ export default async function SystemView({
     )
     const stale =
       !worker?.last_success_at ||
-      new Date().getTime() - new Date(worker.last_success_at).getTime() > 600000
+      observed.getTime() - new Date(worker.last_success_at).getTime() > 600000
     const { count: openIncidents, error: incError } = await db
       .from('incidents')
       .select('key', { count: 'exact', head: true })

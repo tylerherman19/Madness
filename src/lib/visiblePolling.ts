@@ -6,6 +6,12 @@ type PollOptions<T> = {
   initialDelay?: number
 }
 
+// The demo shares the real site's free server time, so a demo tab left open and
+// untouched for two hours stops asking until somebody touches it.
+const DEMO = process.env.NEXT_PUBLIC_DEMO_MODE === 'true'
+const DEMO_IDLE_MS = 2 * 60 * 60 * 1000
+const TOUCHES = ['pointerdown', 'pointermove', 'keydown', 'scroll'] as const
+
 // One in-flight request per polling instance. A hidden tab keeps its last
 // successful value and does not schedule another request until it is visible.
 export function pollWhileVisible<T>({ load, onValue, onError, delay, initialDelay = 0 }: PollOptions<T>) {
@@ -15,10 +21,11 @@ export function pollWhileVisible<T>({ load, onValue, onError, delay, initialDela
   let failures = 0
   let retryAfter = 0
   let lastStarted = -Infinity
+  let lastTouched = Date.now()
 
   function schedule(ms: number) {
     window.clearTimeout(timer)
-    if (!stopped && !document.hidden) {
+    if (!stopped && !document.hidden && !(DEMO && Date.now() - lastTouched > DEMO_IDLE_MS)) {
       timer = window.setTimeout(run, Math.max(ms, retryAfter - Date.now()))
     }
   }
@@ -54,6 +61,13 @@ export function pollWhileVisible<T>({ load, onValue, onError, delay, initialDela
     }
   }
 
+  function touched() {
+    const idle = Date.now() - lastTouched > DEMO_IDLE_MS
+    lastTouched = Date.now()
+    if (idle) revisit()
+  }
+
+  if (DEMO) for (const event of TOUCHES) window.addEventListener(event, touched, { passive: true })
   document.addEventListener('visibilitychange', revisit)
   window.addEventListener('focus', revisit)
   schedule(initialDelay)
@@ -61,6 +75,7 @@ export function pollWhileVisible<T>({ load, onValue, onError, delay, initialDela
     stopped = true
     window.clearTimeout(timer)
     controller?.abort()
+    if (DEMO) for (const event of TOUCHES) window.removeEventListener(event, touched)
     document.removeEventListener('visibilitychange', revisit)
     window.removeEventListener('focus', revisit)
   }

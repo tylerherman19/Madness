@@ -1,5 +1,8 @@
 import 'server-only'
 
+// The roadshow demo plays out its own games and never asks ESPN (docs/demo.md).
+const DEMO = process.env.DEMO_MODE === 'true'
+
 // ESPN men's college basketball scoreboard — the one external source for
 // schedules, live scores, seeds, and final results.
 //
@@ -91,6 +94,7 @@ interface EspnRankingPoll {
 // curatedRank becomes the bracket seed in March, so AP rank must come from the
 // rankings endpoint instead of being inferred from a game row.
 export async function fetchApRankings(revalidateSeconds = 3600): Promise<Record<string, number>> {
+  if (DEMO) return {}
   try {
     const res = await fetch(
       RANKINGS_URL,
@@ -157,6 +161,10 @@ export async function fetchDayScoreboard(
   revalidateSeconds = 0
 ): Promise<ScoreboardFetch> {
   const requestedDate = `${yyyymmdd.slice(0, 4)}-${yyyymmdd.slice(4, 6)}-${yyyymmdd.slice(6, 8)}`
+  if (DEMO) {
+    const [{ demoScoreboard }, { demoTime }] = await Promise.all([import('./demo/script'), import('./demo/time')])
+    return { events: demoScoreboard(requestedDate, new Date(demoTime(Date.now()))), failedGroups: [] }
+  }
   const previousDay = new Date(`${requestedDate}T12:00:00Z`)
   previousDay.setUTCDate(previousDay.getUTCDate() - 1)
   const previousDate = previousDay.toISOString().slice(0, 10)

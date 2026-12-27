@@ -2,7 +2,7 @@
 
 import { useMemo, useState } from 'react'
 import type { SweatGame } from '@/app/api/sweat/route'
-import { formatClock } from '@/lib/deadline'
+import { formatClock, formatGameClock } from '@/lib/deadline'
 import { useViewerTimeZone } from '@/app/components/LocalTime'
 import { SweatBoardSkeleton } from '@/app/components/PoolLoading'
 import { useSweatFeed } from '@/app/components/useSweatFeed'
@@ -39,8 +39,7 @@ function standingOf(game: SweatGame | undefined, side: Side): Standing {
 
 function clockOf(game: SweatGame, zone: string | null): string {
   if (game.state === 'post') return 'Final'
-  // "12:42 - 2nd Half" breaks between its two parts when the column is narrow.
-  if (game.state === 'in') return game.statusText.split(' - ').map((part) => (part.length <= 8 ? part.replace(/ /g, '\u00a0') : part)).join(' ')
+  if (game.state === 'in') return formatGameClock(game.statusText)
   return game.statusText.toLowerCase().includes('tbd') ? 'TBD' : formatClock(game.kickoff, zone, false)
 }
 
@@ -175,7 +174,8 @@ export default function SweatBoard({
           {kicker && <p className={s.subtitle}>{kicker}</p>}
         </div>
         <div className={s.liveNote}>
-          {updated && <>Updated {formatClock(updated, viewerZone)}</>}
+          {/* The demo runs on its own clock, so the real time would look wrong. */}
+          {updated && process.env.NEXT_PUBLIC_DEMO_MODE !== 'true' && <>Updated {formatClock(updated, viewerZone)}</>}
         </div>
       </div>
 

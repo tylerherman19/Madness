@@ -6,6 +6,7 @@ import PlayersManager from './PlayersManager'
 import type { Player } from '@/types'
 import type { SavedHalf } from '@/lib/elitePair'
 import { loadAll } from '@/lib/seasonData'
+import { survivedPeriodsByPlayer } from '@/lib/survival'
 import { getPoolConfig } from '@/lib/pool'
 import { currentPickDays, elite2027Window } from '@/lib/march2027'
 import { weekdayLong } from '@/lib/poolTheme'
@@ -17,13 +18,14 @@ export default async function PlayersPage() {
   if (!isAdmin) redirect('/admin/login')
   const supabase = await getDb()
 
-  const [{ data: players }, allPicks, { data: slates }, pool] = await Promise.all([
+  const [{ data: players }, allPicks, allGames, { data: slates }, pool] = await Promise.all([
     allRows(supabase
       .from('players')
       .select('id, full_name, email, phone, venmo_handle, paid, status, elimination_slate, elimination_reason')
       .order('status')
       .order('full_name')),
-    loadAll<{ player_id: string; team: string }>(supabase, 'picks', 'player_id, team'),
+    loadAll<{ player_id: string; slate_id: string; team: string; loss_excused?: boolean }>(supabase, 'picks', 'player_id, slate_id, team, loss_excused'),
+    loadAll<{ slate_id: string; home_team: string; away_team: string; result: string }>(supabase, 'games', 'slate_id, home_team, away_team, result'),
     supabase.from('slates').select('id, slate_number, slate_date, is_active').order('slate_date'),
     getPoolConfig(supabase),
   ])
@@ -40,10 +42,10 @@ export default async function PlayersPage() {
       ])
     : [{ data: [] }, { data: [] }]
 
-  const weeksSurvived: Record<string, number> = {}
+  // Days won, not picks made: today's pick counts once its game is graded.
+  const weeksSurvived = survivedPeriodsByPlayer(allPicks, allGames, {})
   const usedTeams: Record<string, string[]> = {}
   for (const p of allPicks || []) {
-    weeksSurvived[p.player_id] = (weeksSurvived[p.player_id] || 0) + 1
     ;(usedTeams[p.player_id] ??= []).push(p.team)
   }
   const currentPicks: Record<string, SavedHalf[]> = {}

@@ -5,6 +5,8 @@ import { supabase, sandboxSupabase } from './supabase'
 import { CONTEST_TAG } from './cacheTags'
 import { getTeamConferences } from './teams'
 import { TEAM_DIRECTORY_URL, parseTeamDirectory, type TeamBrandDirectory } from './teamBrand'
+import { demoMode } from './demo/mode'
+import { demoVersion } from './demo/time'
 
 // Reads that are the same for every visitor, cached on the server and shared.
 //
@@ -14,9 +16,12 @@ import { TEAM_DIRECTORY_URL, parseTeamDirectory, type TeamBrandDirectory } from 
 // part of every cache key anyway, so sandbox rows could never be served to
 // production even if that changed.
 
-export type Schema = 'public' | 'sandbox'
+// The demo's name carries its version, so a game that ends there leaves no
+// shared copy behind (it has nothing else to clear them with).
+export type Schema = 'public' | 'sandbox' | `demo@${string}`
 
 export function schemaOf(db: SupabaseClient): Schema {
+  if (demoMode()) return `demo@${demoVersion()}`
   return db === sandboxSupabase ? 'sandbox' : 'public'
 }
 
@@ -44,6 +49,7 @@ const loadTeamDirectory = unstable_cache(
 // unreachable and nothing is cached yet: every team then shows its
 // abbreviation on its own color.
 export async function getTeamBrandDirectory(): Promise<TeamBrandDirectory> {
+  if (demoMode()) return (await import('./demo/script')).DEMO_DIRECTORY
   try {
     return await loadTeamDirectory()
   } catch {

@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from 'next/server'
 import { jwtVerify } from 'jose'
 import { checkRateLimit } from '@/lib/rateLimit'
 import { sessionSecretKey } from '@/lib/sessionSecret'
+import { DEMO_NOT_SAVED, DEMO_WRITES, demoMode } from '@/lib/demo/mode'
 
 const ADMIN_COOKIE = 'survivor_admin'
 
@@ -13,13 +14,17 @@ export async function proxy(req: NextRequest) {
     if (origin && origin !== `${req.nextUrl.protocol}//${req.headers.get('host') ?? req.nextUrl.host}`) {
       return NextResponse.json({ error: 'Request origin is not allowed' }, { status: 403 })
     }
+    if (demoMode() && !DEMO_WRITES.has(pathname)) return NextResponse.json({ error: DEMO_NOT_SAVED }, { status: 403 })
     const ip = req.headers.get('x-real-ip')?.trim() || req.headers.get('x-forwarded-for')?.split(',').at(-1)?.trim() || 'unknown'
     const { allowed } = await checkRateLimit(`write:${ip}`, 1200, 60)
     if (!allowed) return NextResponse.json({ error: 'Too many requests. Please wait a minute and try again.' }, { status: 429, headers: { 'Retry-After': '60' } })
   }
   if (!pathname.startsWith('/admin')) return NextResponse.next()
 
-  if (pathname === '/admin/login') return NextResponse.next()
+  if (pathname === '/admin/login') {
+    // The demo has one login for both sides, by email.
+    return demoMode() ? NextResponse.redirect(new URL('/login?next=/admin', req.url)) : NextResponse.next()
+  }
 
   const token = req.cookies.get(ADMIN_COOKIE)?.value
   if (!token) {

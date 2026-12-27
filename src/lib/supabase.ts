@@ -1,5 +1,6 @@
 import 'server-only'
 import { createClient, SupabaseClient } from '@supabase/supabase-js'
+import { demoMode } from './demo/mode'
 
 // Lazy singleton per schema — only creates the client when first called, so
 // build-time evaluation of this module doesn't fail without env vars set.
@@ -7,6 +8,14 @@ function lazySupabase(schema: string): SupabaseClient {
   let client: SupabaseClient | null = null
   return new Proxy({} as SupabaseClient, {
     get(_target, prop) {
+      if (!client && demoMode()) {
+        // The demo has no database: its own code answers every request, and
+        // this address, which cannot exist, is never contacted.
+        client = createClient('https://demo.invalid', 'demo', {
+          auth: { persistSession: false },
+          global: { fetch: async (input, init) => (await import('./demo/database')).demoFetch(input, init) },
+        }) as unknown as SupabaseClient
+      }
       if (!client) {
         if(process.env.VERCEL_ENV==='preview'&&process.env.PREVIEW_DATABASE_CONFIRMED!=='true')throw new Error('Configure and confirm an isolated preview database before accessing contest data')
         const url = process.env.SUPABASE_URL

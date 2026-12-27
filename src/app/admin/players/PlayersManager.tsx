@@ -519,7 +519,7 @@ export default function PlayersManager({ players, activeWeekId, activeWeekNumber
                 </button>
                 {picks.length ? (
                   <span className="inline-flex flex-wrap gap-1">
-                    {picks.map(({ team }) => <span key={team} className="team-chip-swatch" style={{ background: teamColor(team).primary, width: 'auto', padding: '3px 8px', borderRadius: 6 }}>{team}</span>)}
+                    {picks.map(({ team }) => <span key={team} className="team-chip-swatch" style={{ background: teamColor(team).primary, color: '#fff', width: 'auto', padding: '3px 8px', borderRadius: 6 }}>{team}</span>)}
                   </span>
                 ) : p.status === 'alive' ? (
                   <span className="text-xs" style={{ color: 'var(--warning)' }}>pending pick</span>
@@ -625,7 +625,7 @@ export default function PlayersManager({ players, activeWeekId, activeWeekNumber
                   <td className="px-4 py-3">
                     {picks.length ? (
                       <span className="inline-flex flex-wrap gap-1">
-                        {picks.map(({ team }) => <span key={team} className="team-chip-swatch" style={{ background: teamColor(team).primary, width: 'auto', padding: '3px 8px', borderRadius: 6 }}>{team}</span>)}
+                        {picks.map(({ team }) => <span key={team} className="team-chip-swatch" style={{ background: teamColor(team).primary, color: '#fff', width: 'auto', padding: '3px 8px', borderRadius: 6 }}>{team}</span>)}
                       </span>
                     ) : p.status === 'alive' ? (
                       <span className="text-xs font-semibold" style={{ color: 'var(--warning)' }}>pending</span>

@@ -11,9 +11,11 @@
 //     the first tip happen on time. Pages ask again just after that tip.
 //   * Nothing left to play: 5 minutes.
 
-export const LIVE_CDN_SECONDS = 10
+// The demo's scores are made up, so they refresh a little less often.
+const DEMO = process.env.NEXT_PUBLIC_DEMO_MODE === 'true'
+export const LIVE_CDN_SECONDS = DEMO ? 30 : 10
 export const IDLE_CDN_SECONDS = 300
-export const LIVE_POLL_MS = 15_000
+export const LIVE_POLL_MS = DEMO ? 30_000 : 15_000
 export const IDLE_POLL_MS = 300_000
 export const LIVE_WINDOW_MS = 6 * 60 * 60 * 1000
 

@@ -5,7 +5,7 @@ import {pathToFileURL} from 'node:url'
 const APP=`http://127.0.0.1:${process.env.E2E_APP_PORT??'3017'}`
 const DB=`http://127.0.0.1:${process.env.E2E_DB_PORT??'54329'}`
 export default defineConfig({
- testDir:'./tests',fullyParallel:false,workers:1,timeout:60000,
+ testDir:'./tests',testIgnore:'demo/**',fullyParallel:false,workers:1,timeout:60000,
  use:{baseURL:APP,trace:'retain-on-failure'},
  webServer:[
   {command:'node tests/support/database.mjs',url:`${DB}/ready`,reuseExistingServer:false,timeout:60000},

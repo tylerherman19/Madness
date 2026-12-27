@@ -520,6 +520,7 @@
 .gameGrid .scoreNum { min-width: 32px; font-size: var(--pp-text-lg); }
 .gameGrid .scoreNames { padding: 0 0 4px 36px; }
 .schedGame { display: grid; grid-template-columns: 84px minmax(0, 1fr); column-gap: 8px; }
+.schedGame .clockLive { white-space: normal; }
 .schedGame .pickMeta { flex-direction: column; justify-content: flex-start; align-items: flex-start; gap: 0; padding-top: 6px; line-height: 1.5; }
 
 .scoreLine[data-result=lost] { color: var(--pp-ink-2); }

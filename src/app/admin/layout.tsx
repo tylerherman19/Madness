@@ -4,6 +4,7 @@ import { getAdminSession } from '@/lib/session'
 import { getPoolConfig } from '@/lib/pool'
 import { themeStyle } from '@/lib/poolTheme'
 import { isTestMode } from '@/lib/testMode'
+import { demoMode } from '@/lib/demo/mode'
 import AdminNav from './AdminNav'
 
 export default async function AdminLayout({
@@ -20,7 +21,7 @@ export default async function AdminLayout({
 
   return (
     <div className="admin-shell min-h-screen" style={themeStyle(pool.competition_mode)}>
-      {isAdmin && <AdminNav testMode={testMode} />}
+      {isAdmin && <AdminNav testMode={testMode} testing={!demoMode()} />}
       <main id="main" className={isAdmin ? 'admin-canvas' : 'admin-login-canvas'}>{children}</main>
     </div>
   )
