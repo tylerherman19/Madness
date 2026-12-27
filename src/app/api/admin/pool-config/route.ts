@@ -7,7 +7,7 @@ import { adminSessionId } from '@/lib/session'
 import { requireAdmin, isUuid } from '@/lib/api'
 import { logAudit } from '@/lib/audit'
 import { getPoolConfig, readPoolConfig, updatePoolConfig, type PoolConfigPatch } from '@/lib/pool'
-import { isMarch2027, MARCH_2027_START } from '@/lib/march2027'
+import { isMarch2027, isMarchCountdown, MARCH_2027_START } from '@/lib/march2027'
 import { serverError } from '@/lib/alerts'
 import {
   COMPETITION_MODES,
@@ -45,10 +45,22 @@ async function switchMode(
   mode: CompetitionMode,
   confirmation: unknown,
 ) {
+  // Back in the regular season the pool needs a day whose picks are still open.
+  // It is found first, while no stored day can become active by itself.
+  let openDay: string | null = null
+  if (mode === 'regular-season') {
+    if (!isMarchCountdown(current)) {
+      return NextResponse.json({ error: 'The tournament has already opened, so it cannot go back to the regular season.' }, { status: 409 })
+    }
+    const found = await findOpenDay(db, await getEffectiveNow(), 2027)
+    if (!('target' in found)) return NextResponse.json({ error: `${found.error} The mode was not changed.` }, { status: 409 })
+    openDay = found.target.id
+  }
   const { data, error } = await db.rpc('switch_madness_mode', {
     p_expected_pool_id: current.id,
     p_mode: mode,
     p_archive: confirmation === 'START FRESH',
+    p_open_day: openDay,
     p_admin_session: await adminSessionId(),
   })
   if (error?.code === 'P0001') return NextResponse.json({ error: error.message }, { status: 409 })
@@ -62,21 +74,8 @@ async function switchMode(
       error: `This contest already has ${data.entries} ${data.entries === 1 ? 'entry' : 'entries'} and ${data.picks} ${data.picks === 1 ? 'pick' : 'picks'}. Switching archives them, and everyone registers again for March.`,
     }, { status: 409 })
   }
-
-  // Back in the regular season the pool needs a day to play. The switch itself
-  // has already happened, so a schedule problem here is a warning, not a failure.
-  let warning: string | undefined
-  if (mode === 'regular-season') {
-    warning = 'No game day is active yet. Choose one on the Schedule page.'
-    try {
-      const found = await findOpenDay(db, await getEffectiveNow(), 2027)
-      if ('target' in found && !(await db.rpc('activate_slate', { p_slate_id: found.target.id })).error) warning = undefined
-    } catch (cause) {
-      console.warn('no game day after mode switch:', cause instanceof Error ? cause.message : cause)
-    }
-  }
   revalidateModeChange()
-  return NextResponse.json({ ok: true, pool: await readPoolConfig(db), mode_changed: true, warning })
+  return NextResponse.json({ ok: true, pool: await readPoolConfig(db), mode_changed: true })
 }
 
 export async function POST(req: NextRequest) {

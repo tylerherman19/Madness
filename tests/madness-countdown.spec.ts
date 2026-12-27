@@ -1,5 +1,6 @@
 import { test, expect, type APIRequestContext, type Page } from '@playwright/test'
 import { adminCookie } from './support/admin'
+import { clearEspn, espnEvent, setEspn } from './support/espn'
 
 // The switch to March Madness before March: a login and a countdown, nothing else.
 const DB = `http://127.0.0.1:${process.env.E2E_DB_PORT ?? '54329'}`
@@ -7,6 +8,8 @@ const player = { email: 'player+test@example.test', password: 'FixturePass123!' 
 
 // The pool cannot be switched to a tournament that has already tipped off.
 test.skip(Date.now() >= Date.parse('2027-03-18T16:00:00Z'), 'The 2027 tournament has started')
+
+test.afterEach(clearEspn)
 
 test.beforeEach(async ({ request, page }) => {
   expect((await request.post(`${DB}/__test/reset`)).ok()).toBeTruthy()
@@ -46,8 +49,13 @@ test('switching to March Madness leaves only a login and a countdown, and switch
   await expect(page).toHaveURL('/')
   await page.setViewportSize({ width: 390, height: 844 })
   await page.screenshot({ path: 'test-results/countdown-phone-in.png', fullPage: true })
-  await page.getByRole('button', { name: 'Open menu' }).click()
-  await expect(page.getByRole('navigation', { name: 'Menu' }).getByRole('link')).toHaveCount(0)
+  // A click before the page is interactive does nothing, so try until the menu is there.
+  const menu = page.getByRole('navigation', { name: 'Menu' })
+  await expect(async () => {
+    if (!(await menu.isVisible())) await page.getByRole('button', { name: 'Open menu' }).click()
+    await expect(menu).toBeVisible({ timeout: 500 })
+  }).toPass()
+  await expect(menu.getByRole('link')).toHaveCount(0)
   await page.getByRole('button', { name: 'Log out' }).click()
   await expect(page.getByRole('button', { name: 'Log in' })).toBeVisible()
   await expect(page.getByRole('navigation', { name: 'Menu' })).toHaveCount(0)
@@ -57,8 +65,15 @@ test('switching to March Madness leaves only a login and a countdown, and switch
   const joined = await request.post('/api/signup', { data: { full_name: 'March Player', email: 'march@example.test', phone: '6085551234', venmo: '@march', password: 'Fixture password 1' } })
   expect(joined.status(), await joined.text()).toBe(200)
 
+  // Going back needs a game day whose picks are still open.
   await chooseMode(page, 'Regular Season')
-  await expect(page.getByText(/^Now running in Regular Season mode\./)).toBeVisible()
+  await expect(page.getByRole('dialog').getByRole('alert')).toContainText('The mode was not changed')
+  expect((await activePool(request)).competition_mode).toBe('march-madness')
+  const soon = new Date(Date.now() + 2 * 86_400_000).toISOString().slice(0, 10)
+  setEspn({ [soon.replaceAll('-', '')]: [espnEvent('soon1', `${soon}T18:00:00Z`, ['DUKE', '150'], ['UNC', '153'])] })
+  await page.getByRole('dialog').getByRole('button', { name: 'Switch Mode' }).click()
+  await expect(page.getByText('Now running in Regular Season mode.')).toBeVisible()
+  expect((await (await request.get(`${DB}/slates?is_active=eq.true`)).json())[0].slate_date).toBe(soon)
   expect(await activePool(request)).toMatchObject({ competition_mode: 'regular-season', status: 'live' })
   await page.goto('/')
   await expect(page.getByRole('heading', { name: 'Standings' })).toBeVisible()
@@ -77,4 +92,31 @@ test('a contest with picks is archived only after typing START FRESH', async ({ 
   await dialog.getByRole('button', { name: 'Archive and switch' }).click()
   await expect(page.getByText('Now running in March Madness mode.')).toBeVisible()
   expect(await (await request.get(`${DB}/players`)).json()).toHaveLength(0)
+})
+
+test('the organizer can open March 18 by hand, but only once all 16 games are confirmed', async ({ page, request }) => {
+  await chooseMode(page, 'March Madness')
+  const open = page.getByRole('button', { name: 'Check March 18 and open now' })
+  const games = Array.from({ length: 16 }, (_, i) => {
+    const event = espnEvent(`m${i}`, '2027-03-18T18:00:00Z', [`H${i}`, `${100 + i}`], [`A${i}`, `${200 + i}`])
+    event.competitions = event.competitions.map(competition => ({
+      ...competition,
+      notes: [{ headline: "NCAA Men's Basketball Championship - East Region - 1st Round" }],
+      competitors: competition.competitors.map((side, j) => ({ ...side, curatedRank: { current: j ? 16 - (i % 8) : 1 + (i % 8) } })),
+    }))
+    return event
+  })
+  setEspn({ 20270318: games.slice(0, 15) })
+  await open.click()
+  await expect(page.getByText('Not ready yet: 15 of 16 March 18 games are confirmed.')).toBeVisible()
+  expect((await activePool(request)).status).toBe('upcoming')
+
+  setEspn({ 20270318: games })
+  await open.click()
+  await expect(page.getByRole('heading', { name: 'Counting down to March 18' })).toHaveCount(0)
+  expect((await activePool(request)).status).toBe('open')
+  await page.goto('/')
+  await expect(page.getByRole('heading', { name: 'Picks are open' })).toBeVisible()
+  await page.goto('/schedule')
+  await expect(page).toHaveURL('/schedule')
 })

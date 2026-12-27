@@ -8,8 +8,7 @@ import { centralClock, reminderWindow } from './operationPolicy.ts'
 // The schedule workload must store tomorrow as well as today, so a player
 // whose pick wins this afternoon can pick tomorrow's games tonight.
 function runSchedule(failing: string[] = [], pool: object = { season_year: 2027 }, at = '2026-12-31T20:00:00Z') {
-  const calls: { name: string; args: unknown }[] = []
-  let modeRefreshes = 0
+  const openings: unknown[] = []
   const synced: string[] = []
   const recovered: string[] = []
   const dependencies: Record<string, unknown> = {
@@ -22,7 +21,8 @@ function runSchedule(failing: string[] = [], pool: object = { season_year: 2027 
     } },
     './pool': { getPoolConfig: async () => pool },
     './incidents': { resolveRecoveredForWorkload: async (_db: unknown, workload: string) => { recovered.push(workload) } },
-    './grading': {}, './seasonData': {}, './db': {}, './revalidateContest': { revalidateContest() {}, revalidateModeChange() { modeRefreshes++ } },
+    './grading': {}, './seasonData': {}, './db': {}, './revalidateContest': { revalidateContest() {} },
+    './openMarch': { openMarch: async (_db: unknown, _now: Date, actor: string, sync: { slateId?: string }) => { openings.push([actor, sync.slateId]) } },
   }
   const exports: { runTournamentJob?: (db: unknown, kind: string, now: Date) => Promise<unknown> } = {}
   new Function('require', 'exports', ts.transpileModule(readFileSync(new URL('./tournamentJobs.ts', import.meta.url), 'utf8'), {
@@ -31,8 +31,8 @@ function runSchedule(failing: string[] = [], pool: object = { season_year: 2027 
     assert.ok(name in dependencies, `Unexpected test dependency: ${name}`)
     return dependencies[name]
   }, exports)
-  const db = { rpc: async (name: string, args: unknown) => { calls.push({ name, args }); return { data: name === 'claim_operation' ? 'token' : true, error: null } } }
-  return { synced, recovered, opened: () => ({ calls: calls.filter(call => call.name === 'open_march_2027').map(call => call.args), modeRefreshes }), run: () => exports.runTournamentJob!(db, 'schedule', new Date(at)) }
+  const db = { rpc: async (name: string) => ({ data: name === 'claim_operation' ? 'token' : true, error: null }) }
+  return { synced, recovered, openings, run: () => exports.runTournamentJob!(db, 'schedule', new Date(at)) }
 }
 
 test('the schedule workload syncs today and tomorrow in Central time', async () => {
@@ -48,14 +48,14 @@ test('a failed tomorrow fails the workload so it is retried', async () => {
   assert.deepEqual(job.recovered, [], 'a failed run closes nothing')
 })
 
-test('the countdown ends by itself: March 18 opens as soon as its games are synced', async () => {
+test('the countdown ends by itself: every March 18 sync tries to open picks', async () => {
   const march = { season_year: 2027, competition_mode: 'march-madness', status: 'upcoming' }
   const waiting = runSchedule([], march, '2027-03-17T20:00:00Z')
   await waiting.run()
   assert.deepEqual(waiting.synced, ['20270318'])
-  assert.deepEqual(waiting.opened(), { calls: [{ p_slate: 'slate-20270318', p_actor: 'system' }], modeRefreshes: 1 })
+  assert.deepEqual(waiting.openings, [['system', 'slate-20270318']])
 
   const live = runSchedule([], { ...march, status: 'live' }, '2027-03-17T20:00:00Z')
   await live.run()
-  assert.deepEqual(live.opened(), { calls: [], modeRefreshes: 0 })
+  assert.deepEqual(live.openings, [])
 })

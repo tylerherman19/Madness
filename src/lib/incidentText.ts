@@ -46,6 +46,7 @@ export function recoveryKeysForWorkload(workload: string): string[] {
 export const HUMAN_DECISION_PREFIXES = [
   'turnover-missed:', 'result-review:', 'team-identity:', 'schedule-sync:', 'schedule-change:',
   'result-correction:', 'wrongly-eliminated:', 'assignment-rankings:', 'assignment-name-order:',
+  'march-opening:',
 ]
 export const needsHuman = (key: string) => HUMAN_DECISION_PREFIXES.some((p) => key.startsWith(p))
 
@@ -68,6 +69,9 @@ const TEXTS: { prefix: string; title: string; meaning: string; todo: string; fix
     meaning: 'A day opened after its pick deadline had already passed, so the site is not showing today\'s games for picks.',
     todo: 'Use "Jump to the current day". The days that were missed are skipped: nobody gets a pick assigned or is eliminated for them.',
     fix: { href: '/admin/system', label: 'Go to the jump button' } },
+  { prefix: 'march-opening:', title: 'March Madness has not opened',
+    meaning: 'It is March 18 and the countdown is still showing, because some of the day\'s 16 games are not confirmed yet. Nobody can pick.',
+    todo: 'Open Rules and use "Check March 18 and open now". It says what is missing.', fix: { href: '/admin/config', label: 'Open Rules' } },
   { prefix: 'result-review:', title: 'A game result needs a decision',
     meaning: 'The scores feed gave an unusual or conflicting result, so grading is holding that game. Entries that picked it are not graded yet.',
     todo: 'Open Results, look at the game and confirm or enter the result.', fix: { href: '/admin/results', label: 'Open Results' } },

@@ -183,7 +183,7 @@ function ModeSwitchDialog({
           deleted. This changes how the same survivor history is organised and displayed.</>}
         </p>}
         <p className="mt-3 text-xs text-muted">
-          Currently {MODE_LABEL[from]}. You can switch back {countdown && toTournament ? 'until picks open' : 'at any time'}.
+          Currently {MODE_LABEL[from]}. You can switch back {countdown && toTournament ? 'until picks open' : 'at any time'}{mustArchive ? ', but the archived entries and picks do not come back' : ''}.
         </p>
         {error && (
           <p role="alert" className="mt-4 rounded-lg px-3 py-2 text-sm" style={{ background: 'var(--danger-tint)', color: 'var(--danger)' }}>{error}</p>
@@ -252,7 +252,7 @@ export default function PoolConfigForm({ pool }: { pool: PoolConfig }) {
         return false
       }
       setDraft(data.pool)
-      tell(data.warning ? `${note} ${data.warning}` : note)
+      tell(note)
       router.refresh()
       return true
     } catch {

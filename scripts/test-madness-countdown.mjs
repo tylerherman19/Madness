@@ -12,8 +12,8 @@ await apply('051_madness_countdown.sql') // safe to run twice
 const scalar = async sql => Object.values((await db.query(sql)).rows[0])[0]
 const id = n => '52000000-0000-4000-8000-' + String(n).padStart(12, '0')
 const active = () => scalar('select to_jsonb(p) from sandbox.pools p where is_active')
-const toMode = async (mode, archive = false) =>
-  scalar(`select sandbox.switch_madness_mode('${(await active()).id}','${mode}',${archive},'fixture')`)
+const toMode = async (mode, archive = false, day = null) =>
+  scalar(`select sandbox.switch_madness_mode('${(await active()).id}','${mode}',${archive},${day ? `'${day}'` : 'null'},'fixture')`)
 const clock = at => db.exec(`update sandbox.clock set simulated_now='${at}'`)
 const join = n => db.exec(`insert into sandbox.players(id,full_name,email,pin_hash,paid) values('${id(n)}','Player ${n}','c${n}@example.test','x',true)`)
 const count = table => scalar(`select count(*)::int from sandbox.${table}`)
@@ -39,12 +39,18 @@ await join(2)
 assert.equal(await scalar("select count(*)::int from sandbox.notification_outbox where kind='welcome'"), 1)
 await assert.rejects(db.exec(`select sandbox.activate_slate('${id(100)}')`), /has not opened yet/)
 
-// And back, to the same contest.
-assert.equal((await toMode('regular-season')).ok, true)
+// A sync that stores a day while nothing is active must not make it the active day.
+await db.exec(`insert into sandbox.slates(id,slate_date,slate_number,season_year,is_active,locks_at) values('${id(127)}','2026-12-27',0,2027,true,'2026-12-27 15:00Z')`)
+assert.equal(await count('slates where is_active'), 0)
+
+// And back, to the same contest, on a day whose picks are still open.
+await assert.rejects(toMode('regular-season'), /still open/)
+await assert.rejects(toMode('regular-season', false, id(127)), /still open/)
+assert.equal((await toMode('regular-season', false, id(100))).ok, true)
 pool = await active()
 assert.deepEqual([pool.id, pool.status, pool.season_year], [regular.id, 'live', 2027])
 assert.equal(await count("pools where competition_mode='march-madness'"), 0)
-await db.exec(`select sandbox.activate_slate('${id(100)}')`)
+assert.equal(await scalar('select id from sandbox.slates where is_active'), id(100))
 
 // With picks in the contest nothing is touched until archiving is confirmed.
 await db.exec(`insert into sandbox.picks(player_id,slate_id,team) values('${id(1)}','${id(100)}','A')`)
@@ -64,7 +70,9 @@ for (let i = 1; i <= 16; i++) await db.exec(`insert into sandbox.games
  (slate_id,espn_event_id,home_team,away_team,home_team_id,away_team_id,home_seed,away_seed,round_label,tip_time,time_tbd)
  values('${id(118)}','m${i}','H${i}','A${i}','h${i}','a${i}',${i},${17 - i},'1st Round','2027-03-18 16:15Z',${i === 16})`)
 assert.equal(await open(), false, 'one tip time is still unknown')
-await db.exec("update sandbox.games set time_tbd=false where espn_event_id='m16'")
+await db.exec("update sandbox.games set time_tbd=false,away_team='TBD' where espn_event_id='m16'")
+assert.equal(await open(), false, 'one team is still a placeholder')
+await db.exec("update sandbox.games set away_team='A16' where espn_event_id='m16'")
 await db.exec('begin')
 await clock('2027-03-18 16:15Z')
 assert.equal(await open(), false, 'never opens after the first tip')
@@ -76,7 +84,7 @@ assert.equal((await active()).status, 'open')
 assert.equal(await scalar('select slate_date::text from sandbox.slates where is_active'), '2027-03-18')
 await db.exec(`insert into sandbox.picks(player_id,slate_id,team,seed) values('${id(3)}','${id(118)}','H1',1)`)
 await join(4)
-await assert.rejects(toMode('regular-season'), /already opened/)
+await assert.rejects(toMode('regular-season', false, id(100)), /already opened/)
 
 // The live scheduler already runs the schedule job on March 17 and 18 for a waiting pool, and nothing before.
 await db.exec(`set session_replication_role=replica; update public.pools set season_year=2027,competition_mode='march-madness',status='upcoming',starts_on='2027-03-18' where is_active; set session_replication_role=origin;`)
@@ -86,7 +94,7 @@ assert.deepEqual(await due('2027-03-17 18:00Z'), ['schedule'])
 assert.deepEqual(await due('2027-03-18 14:00Z'), ['schedule'])
 assert.equal(await scalar("select public.madness_turnover_health('2027-01-15 18:00Z')"), null)
 
-for (const f of ['switch_madness_mode(uuid,text,boolean,text)', 'open_march_2027(uuid,text)']) {
+for (const f of ['switch_madness_mode(uuid,text,boolean,uuid,text)', 'open_march_2027(uuid,text)']) {
   assert.equal(await scalar(`select has_function_privilege('anon','public.${f}','EXECUTE')`), false)
   assert.equal(await scalar(`select has_function_privilege('service_role','public.${f}','EXECUTE')`), true)
 }
