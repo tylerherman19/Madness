@@ -21,7 +21,7 @@ export function isMarch2027(pool: Pick<PoolConfig, 'season_year' | 'competition_
 export const MARCH_2027_FIRST_TIP = '2027-03-18T16:00:00.000Z'
 
 // Switched to March Madness, but picks have not opened: the site is only a
-// login and a countdown until open_march_2027 (migration 051) opens it.
+// home page with a countdown until open_march_2027 (migration 051) opens it.
 export function isMarchCountdown(pool: Pick<PoolConfig, 'season_year' | 'competition_mode' | 'status'>) {
   return isMarch2027(pool) && pool.status === 'upcoming'
 }

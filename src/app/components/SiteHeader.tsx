@@ -63,7 +63,7 @@ export default function SiteHeader({
   pick?: PickState
   // The page shows the same action itself (Today's entry strip).
   hideAction?: boolean
-  // Waiting for March: the pool pages are closed, so the header has no links to them.
+  // Waiting for March: the pool pages are closed, so the header links only to the home page's sections.
   countdown?: boolean
 }) {
   const scope = usePoolMode()
@@ -102,8 +102,8 @@ export default function SiteHeader({
   const found = actionFor(viewer)
   const action = found && !hideAction && found.href !== path ? found : null
   const closed = signupsClosed ?? viewer?.signupsClosed ?? true
-  const pages = waiting ? [] : links
-  const join = viewer && !signedIn && !closed && !waiting
+  const pages = waiting ? links.filter((link) => link.href.startsWith('/#')) : links
+  const join = viewer && !signedIn && !closed
     ? <Link href="/signup" aria-current={path === '/signup' ? 'page' : undefined}>Join pool</Link>
     : null
   const logout = signedIn ? <LogoutButton /> : null
@@ -129,7 +129,7 @@ export default function SiteHeader({
           : found === undefined && !hideAction
             ? <span className={`${s.headerAction} ${s.headerActionPending}`} aria-hidden="true" />
             : null}
-        {(!waiting || signedIn) && <button
+        <button
           type="button"
           className={s.menuButton}
           aria-label={menuOpen ? 'Close menu' : 'Open menu'}
@@ -138,9 +138,9 @@ export default function SiteHeader({
           onClick={() => setMenuOpen(!menuOpen)}
         >
           <span /><span /><span />
-        </button>}
+        </button>
       </div>
-      {menuOpen && (!waiting || signedIn) && (
+      {menuOpen && (
         <nav id="site-menu" className={s.siteMenu} aria-label="Menu" onClick={closeOnLink}>
           {signedIn && <div className={s.siteMenuName}>Signed in as {viewer?.name}</div>}
           {pages.map((link) => (

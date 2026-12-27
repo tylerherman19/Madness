@@ -43,6 +43,10 @@ export default async function Today() {
     loadViewer(),
     getContestRefreshProps('board'),
   ])
+  const pool = data?.pool ?? (await getPoolConfig())
+  if (isMarchCountdown(pool)) {
+    return <MarchCountdown pool={pool} players={data?.players ?? null} session={session} signupsClosed={closed} now={await getEffectiveNow()} refresh={refreshProps} />
+  }
   // The standings are built from shared entries kept in memory, so they are
   // normally in hand with the page; only when they are still loading does the
   // table stream in behind its placeholder.
@@ -51,10 +55,6 @@ export default async function Today() {
     standingsRead.then((standings) => ({ standings })),
     new Promise<null>((resolve) => setTimeout(() => resolve(null), 0)),
   ])
-  const pool = data?.pool ?? (await getPoolConfig())
-  if (isMarchCountdown(pool)) {
-    return <MarchCountdown pool={pool} account={session?.full_name ?? null} signupsClosed={closed} now={await getEffectiveNow()} refresh={refreshProps} />
-  }
   const mode = pool.competition_mode
   const tournament = capabilitiesFor(mode).showTournamentRounds
   const brands = data?.teamBrands ?? {}

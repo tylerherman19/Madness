@@ -38,15 +38,7 @@ function TodayBody() {
     <SkeletonRegion label="Loading the pool">
       <div className={s.title}><Line w={220} /></div>
       <div className={s.subtitle}><Line w={170} /></div>
-      <div className={s.hero}>
-        {!signedOut && <div className={s.heroAlive}><b className={s.bigNum}><Line w={64} /></b><span className={s.bigSub}><Line w={84} /></span></div>}
-        <div className={s.heroMain}><b className={s.heroTeam}><Line w={150} /></b></div>
-        <div className={s.heroLock}>
-          <small className={s.heroNote}><Line w={110} /></small>
-          <span className={s.heroClock}><Line w={110} /></span>
-        </div>
-        <span className={`skeleton ${s.cta}`} />
-      </div>
+      <HeroBones signedOut={signedOut} />
       <div className={s.timeline}>
         <div className={s.timelineHead}><h2>Entries left after each day</h2></div>
         <div className={s.tlBars} style={SIX}>{times(6, (i) => <div className={s.tlCol} data-state="done" key={i}><span className={s.tlBar} style={{ '--r': .9 - i * .1 } as React.CSSProperties} /></div>)}</div>
@@ -59,14 +51,32 @@ function TodayBody() {
     </SkeletonRegion>
   )
 }
+function HeroBones({ signedOut = false, action = true }: { signedOut?: boolean; action?: boolean }) {
+  return (
+    <div className={s.hero}>
+      {!signedOut && <div className={s.heroAlive}><b className={s.bigNum}><Line w={64} /></b><span className={s.bigSub}><Line w={84} /></span></div>}
+      <div className={s.heroMain}><b className={s.heroTeam}><Line w={150} /></b></div>
+      <div className={s.heroLock}>
+        <small className={s.heroNote}><Line w={110} /></small>
+        <span className={s.heroClock}><Line w={110} /></span>
+      </div>
+      {action && <span className={`skeleton ${s.cta}`} />}
+    </div>
+  )
+}
 const SIX = { gridTemplateColumns: 'repeat(6, minmax(0, 1fr))' }
 
 function CountdownBody() {
+  const signedOut = useViewer()?.name === null
   return (
     <SkeletonRegion label="Loading the countdown">
       <h1 className={s.title}>March Madness 2027</h1>
       <p className={s.subtitle}>First games Thursday, March 18</p>
-      <div className={s.marchClock}>{times(4, (i) => <span key={i}><b><Line w={44} /></b><small><Line w={48} /></small></span>)}</div>
+      <HeroBones action={signedOut} />
+      <div className={s.homeSection}>
+        <div className={s.sectionHead}><h2>Standings</h2></div>
+        <StandingsTableSkeleton beforeStart />
+      </div>
     </SkeletonRegion>
   )
 }

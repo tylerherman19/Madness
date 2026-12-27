@@ -120,7 +120,7 @@ export default function StandingsTable({
         groups.set(key, visible
           ? { key, team: row.teams[0], label: teamsText(row.teams), rows: [] }
           : key === '~none'
-            ? { key, team: null, label: hiddenUntil ? 'No pick yet' : 'No pick', tone: s.gray, rows: [] }
+            ? { key, team: null, label: hiddenUntil || beforeStart ? 'No pick yet' : 'No pick', tone: s.gray, rows: [] }
             : { key, team: null, label: hiddenUntil ? 'Pick in' : 'Locked in', tone: s.gray, rows: [] })
       }
       groups.get(key)!.rows.push(row)
@@ -141,7 +141,7 @@ export default function StandingsTable({
     // Neutral unless it's your own missing pick, the one thing to act on.
     row.status === 'locked' || row.status === 'picked' ? { text: 'Pick in', tone: s.gray }
       : row.status === 'submitted' ? { text: 'Pick in', tone: s.gray }
-        : row.me ? { text: 'No pick yet', tone: s.amber } : { text: hiddenUntil ? 'No pick yet' : 'No pick', tone: s.gray }
+        : row.me ? { text: 'No pick yet', tone: s.amber } : { text: hiddenUntil || beforeStart ? 'No pick yet' : 'No pick', tone: s.gray }
 
   const sorts: [SortMode, string][] = [['alphabetical', 'Alphabetical'], ['team', 'By team'], ...(showSeedTotal && !compact ? [['seeds', 'Seed total'] as [SortMode, string]] : [])]
 
