@@ -7,6 +7,11 @@ test.beforeEach(async ({ request }) => {
   expect((await request.post(`${FIXTURE_DB}/__test/reset`)).ok()).toBeTruthy()
 })
 
+// While the page streams in, the loading skeleton's disabled copy of this field
+// and the real one are briefly both in the document, but only one is visible.
+// Matching by role skips the hidden one.
+const entrySearch = (page: Page) => page.getByRole('searchbox', { name: 'Find an entry' })
+
 // Entries are added through the fixture database's REST endpoint, in batches.
 async function seedEntries(request: APIRequestContext, count: number, eliminated = 0) {
   const pad = (n: number) => String(n).padStart(5, '0')
@@ -70,7 +75,7 @@ for (const size of [1000, 5000]) {
     // The target entry sorts last, so it is not rendered yet; search still finds it across the full data.
     await expect(table.getByText('Zelda Findable')).toHaveCount(0)
     const searchStarted = Date.now()
-    await page.getByLabel('Find an entry').fill('zelda find')
+    await entrySearch(page).fill('zelda find')
     await expect(table.getByText('Zelda Findable')).toBeVisible()
     const searchMs = Date.now() - searchStarted
     console.log(`MEASURED size=${size} search_to_result_ms=${searchMs}`)
@@ -79,7 +84,7 @@ for (const size of [1000, 5000]) {
     // Its position in the full ordering is reported, not its position in the window.
     const found = table.getByRole('row').filter({ hasText: 'Zelda Findable' })
     await expect(found).toHaveAttribute('aria-rowindex', '2')
-    await page.getByLabel('Find an entry').fill('')
+    await entrySearch(page).fill('')
     expect(await bodyRows(page)).toBe(4)
 
     // "Show more" adds a page, keeps focus in the list and keeps rows in order.
@@ -107,7 +112,7 @@ for (const size of [1000, 5000]) {
 test('a search with no match says so and announces zero results', async ({ page, request }) => {
   await seedEntries(request, 30)
   await page.goto('/')
-  await page.getByLabel('Find an entry').fill('nobody at all')
+  await entrySearch(page).fill('nobody at all')
   await expect(page.getByText('No match.').first()).toBeVisible()
   await expect(page.getByRole('status').filter({ hasText: 'match' })).toContainText('0 of')
 })
@@ -145,7 +150,7 @@ test('Show more then a new search then clearing it returns to the first page', a
   await page.goto('/')
   await page.getByRole('button', { name: /Show \d+ more alive entries/ }).click()
   expect(await bodyRows(page)).toBeGreaterThan(100)
-  await page.getByLabel('Find an entry').fill('Entry 00')
-  await page.getByLabel('Find an entry').fill('')
+  await entrySearch(page).fill('Entry 00')
+  await entrySearch(page).fill('')
   expect(await bodyRows(page)).toBeLessThanOrEqual(100)
 })
