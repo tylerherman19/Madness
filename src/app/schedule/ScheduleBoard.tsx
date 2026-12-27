@@ -3,7 +3,7 @@
 import { useState } from 'react'
 import type { ScheduleDay } from './page'
 import { brandFor, type TeamBrandDirectory } from '@/lib/teamBrand'
-import { formatClock, formatClockParts } from '@/lib/deadline'
+import { formatClock } from '@/lib/deadline'
 import { useViewerTimeZone } from '@/app/components/LocalTime'
 import TeamLogo from '@/app/components/TeamLogo'
 import { useLiveScores } from '@/app/components/useLiveScores'
@@ -21,7 +21,6 @@ export default function ScheduleBoard({ days, brands, tournament, sandbox = fals
   )
   // Days stay the pool's (Central) game days; only the clock times are local.
   const viewerZone = useViewerTimeZone()
-  const zoneLabel = formatClockParts(games.find((g) => !g.timeTbd)?.kickoff, viewerZone)?.zone
 
   return (
     <>
@@ -45,7 +44,7 @@ export default function ScheduleBoard({ days, brands, tournament, sandbox = fals
       </div>
 
       <section style={{ marginTop: 24 }} aria-label={day?.label ?? 'Games'}>
-        <div className={s.sectionHead}><h2>{day?.label ?? 'Games'}</h2>{zoneLabel && <span>Times are {zoneLabel}</span>}</div>
+        <div className={s.sectionHead}><h2>{day?.label ?? 'Games'}</h2></div>
         <div className={`${s.pickGrid} ${s.gameGrid}`}>
         {games.map((game, index) => {
           const result = live?.games.find((g) => g.homeTeam === game.homeAbbr && g.awayTeam === game.awayAbbr && g.kickoff.slice(0, 10) === game.kickoff.slice(0, 10))

@@ -175,7 +175,7 @@ export default function SweatBoard({
           {kicker && <p className={s.subtitle}>{kicker}</p>}
         </div>
         <div className={s.liveNote}>
-          {updated && <>Updated {formatClock(updated, viewerZone)}</>}
+          {updated && <>Updated {formatClock(updated, viewerZone, false)}</>}
         </div>
       </div>
 
