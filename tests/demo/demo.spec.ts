@@ -8,6 +8,8 @@ const login = async (page: Page, next = '/admin') => {
   await expect(page).toHaveURL(new RegExp(`${next}$`))
 }
 
+test.use({ timezoneId: 'America/Chicago' })
+
 test('day four is under way for anyone with the link', async ({ page }) => {
   await page.goto('/')
   await expect(page.getByRole('heading', { name: 'Round of 32, Day 4' })).toBeVisible()
@@ -15,7 +17,7 @@ test('day four is under way for anyone with the link', async ({ page }) => {
   await page.goto('/sweat')
   await expect(page.getByText('204 playing today')).toBeVisible()
   await expect(page.getByText(/1st Half|2nd Half|Halftime/).first()).toBeVisible()
-  await expect(page.getByText(/^Updated/)).toHaveCount(0)
+  await expect(page.getByText(/^Updated \d+:\d\d PM$/)).toBeVisible()
   await page.goto('/schedule')
   await expect(page.getByText('Grand Canyon', { exact: true })).toBeVisible()
   await page.goto('/grid')
