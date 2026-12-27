@@ -375,7 +375,7 @@ async function loadTs(file, dependencies = {}) {
 
 // ---- ESPN sync keeps an administrator result (real espnSync.ts against a stub feed) ---------------------------
 {
-  const espn = await loadTs('src/lib/espn.ts', { 'server-only': {} })
+  const espn = await loadTs('src/lib/espn.ts', { 'server-only': {}, './march2027': march2027 })
   const paging = await loadTs('src/lib/db.ts')
   const teams = await loadTs('src/lib/teams.ts', { './db': paging })
   let feed
