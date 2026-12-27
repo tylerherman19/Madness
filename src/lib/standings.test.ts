@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { compareBySeedTotal, revealedLosingPicks, seedTotalsByPlayer } from './standings.ts'
+import { compareBySeedTotal, eliminationFallback, revealedLosingPicks, seedTotalsByPlayer } from './standings.ts'
 import type { StandingRow } from '../types/index.ts'
 
 const row = (name: string, seedTotal: number, survived = 2): StandingRow => ({
@@ -47,4 +47,15 @@ test('a losing pick is listed only after its day reveals and its game is a final
   assert.deepEqual(revealedLosingPicks(out, picks, [slate], game('home_win'), after), { p: ['AWAY'] })
   // A pick on another day than the elimination day is never listed.
   assert.deepEqual(revealedLosingPicks([{ id: 'p', out: 4 }], picks, [slate], game('home_win'), after), {})
+})
+
+test('an eliminated row never shows the organizer\'s stored reason', () => {
+  assert.deepEqual(eliminationFallback('Slate 4: picked OSU — lost'), { teams: ['OSU'], note: null })
+  assert.deepEqual(eliminationFallback('Slate 12: picked Texas A&M — game ended in a tie'), { teams: ['Texas A&M'], note: null })
+  assert.deepEqual(eliminationFallback('Missed the lock — every team on the slate was already used'), { teams: [], note: 'No teams left to pick' })
+  assert.deepEqual(eliminationFallback('Missed the lock — pool rule eliminates entries without a pick'), { teams: [], note: 'Missed the lock' })
+  assert.deepEqual(eliminationFallback('Missed the round quota — needed 2 more picks'), { teams: [], note: 'Missed the lock' })
+  assert.deepEqual(eliminationFallback('Slate 4: something new'), { teams: [], note: null })
+  assert.deepEqual(eliminationFallback('Asked to withdraw'), { teams: [], note: 'Asked to withdraw' })
+  assert.deepEqual(eliminationFallback(null), { teams: [], note: null })
 })

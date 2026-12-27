@@ -42,3 +42,16 @@ export function revealedLosingPicks(
   }
   return lost
 }
+
+// What an eliminated row says when its losing pick isn't in the standings data
+// yet, such as in the moments after a game is graded. The stored reason is a
+// record for the organizer ("Slate 4: picked OSU — lost"), so players get the
+// team it names or a plain sentence, never that text.
+export function eliminationFallback(reason: string | null | undefined): { teams: string[]; note: string | null } {
+  if (!reason) return { teams: [], note: null }
+  const pick = /^Slate \d+: picked (.+) — (?:lost|game ended in a tie)$/.exec(reason)
+  if (pick) return { teams: [pick[1]], note: null }
+  if (/every team .*already used/.test(reason)) return { teams: [], note: 'No teams left to pick' }
+  if (/^Missed the (?:lock|round quota) — /.test(reason)) return { teams: [], note: 'Missed the lock' }
+  return { teams: [], note: /\bslate\b/i.test(reason) ? null : reason }
+}
