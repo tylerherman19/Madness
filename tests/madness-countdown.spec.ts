@@ -2,7 +2,7 @@ import { test, expect, type APIRequestContext, type Page } from '@playwright/tes
 import { adminCookie } from './support/admin'
 import { clearEspn, espnEvent, setEspn } from './support/espn'
 
-// The switch to March Madness before March: a login and a countdown, nothing else.
+// The switch to March Madness before March: the home page with a countdown and a login, and no pool pages.
 const DB = `http://127.0.0.1:${process.env.E2E_DB_PORT ?? '54329'}`
 const player = { email: 'player+test@example.test', password: 'FixturePass123!' }
 
@@ -26,7 +26,7 @@ async function chooseMode(page: Page, mode: 'March Madness' | 'Regular Season') 
   await page.getByRole('dialog').getByRole('button', { name: 'Switch Mode' }).click()
 }
 
-test('switching to March Madness leaves only a login and a countdown, and switches back', async ({ page, request }) => {
+test('switching to March Madness leaves only the home page with a countdown, and switches back', async ({ page, request }) => {
   await chooseMode(page, 'March Madness')
   await expect(page.getByText('Now running in March Madness mode.')).toBeVisible()
   await expect(page.getByRole('heading', { name: 'Counting down to March 18' })).toBeVisible()
@@ -35,16 +35,20 @@ test('switching to March Madness leaves only a login and a countdown, and switch
   for (const path of ['/grid', '/schedule', '/sweat', '/']) {
     await page.goto(path)
     await expect(page, path).toHaveURL('/')
-    await expect(page.getByRole('timer', { name: 'Time until the first game' })).toBeVisible()
+    await expect(page.getByRole('timer')).toHaveText(/^\d+d \d+:\d\d:\d\d$/)
   }
   await expect(page.getByRole('link', { name: 'Schedule' })).toHaveCount(0)
-  await expect(page.getByRole('heading', { name: 'Standings' })).toHaveCount(0)
+  for (const name of ['Standings', 'Rules']) await expect(page.getByRole('heading', { name, exact: true })).toBeVisible()
+  await expect(page.getByRole('row', { name: 'Other Player No pick yet' })).toBeVisible()
   await page.screenshot({ path: 'test-results/countdown-desktop.png', fullPage: true })
 
+  await page.getByRole('main').getByRole('link', { name: 'Log in' }).click()
+  await expect(page).toHaveURL('/login')
   await page.getByLabel('Email').fill(player.email)
   await page.getByLabel('Password').fill(player.password)
   await page.getByRole('button', { name: 'Log in' }).click()
-  await expect(page.getByRole('heading', { name: /^You’re in, O'Brien/ })).toBeVisible()
+  await expect(page.getByText('You’re in')).toBeVisible()
+  await expect(page.getByRole('row', { name: 'You No pick yet' })).toBeVisible()
   await page.goto('/pick')
   await expect(page).toHaveURL('/')
   await page.setViewportSize({ width: 390, height: 844 })
@@ -55,10 +59,10 @@ test('switching to March Madness leaves only a login and a countdown, and switch
     if (!(await menu.isVisible())) await page.getByRole('button', { name: 'Open menu' }).click()
     await expect(menu).toBeVisible({ timeout: 500 })
   }).toPass()
-  await expect(menu.getByRole('link')).toHaveCount(0)
+  await expect(menu.getByRole('link')).toHaveText(['Standings', 'Rules'])
   await page.getByRole('button', { name: 'Log out' }).click()
-  await expect(page.getByRole('button', { name: 'Log in' })).toBeVisible()
-  await expect(page.getByRole('navigation', { name: 'Menu' })).toHaveCount(0)
+  await expect(page.getByRole('main').getByRole('link', { name: 'Log in' })).toBeVisible()
+  await page.goto('/')
   await page.screenshot({ path: 'test-results/countdown-phone.png', fullPage: true })
 
   // New players can still join during the countdown.

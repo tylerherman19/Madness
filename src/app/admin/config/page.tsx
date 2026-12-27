@@ -70,7 +70,7 @@ export default async function PoolConfigPage() {
       {isMarchCountdown(pool) && (
         <section className="rounded-xl border border-line bg-surface p-5">
           <h2 className="font-semibold">Counting down to March 18</h2>
-          <p className="mt-1 text-sm text-muted">Players see a login and a countdown, and new players can join. Picks open by themselves once all 16 March 18 games have confirmed teams, seeds and tip times, which is usually the night of March 17. You can switch back to Regular Season until then.</p>
+          <p className="mt-1 text-sm text-muted">Players see only the home page, with a countdown, and new players can join. Picks open by themselves once all 16 March 18 games have confirmed teams, seeds and tip times, which is usually the night of March 17. You can switch back to Regular Season until then.</p>
           <OpenMarch />
         </section>
       )}

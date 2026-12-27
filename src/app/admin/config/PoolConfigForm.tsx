@@ -170,7 +170,7 @@ function ModeSwitchDialog({
         <p className="mt-3 text-sm leading-relaxed text-ink">
           {countdown
             ? toTournament
-              ? 'Players will only see a login and a countdown to March 18. New players can still join. Picks open by themselves once the March 18 matchups are confirmed.'
+              ? 'Players will only see the home page, with a countdown to March 18. New players can still join. Picks open by themselves once the March 18 matchups are confirmed.'
               : 'The countdown goes away and the pool returns to regular-season game days.'
             : toTournament
             ? 'Tournament-specific round names, seeds, bracket information, and scheduling will become active.'
