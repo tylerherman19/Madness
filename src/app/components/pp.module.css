@@ -602,7 +602,7 @@
   .gameGrid { grid-template-columns: 1fr; }
   .sweatHead { align-items: flex-end; }
   /* A long entry name wraps instead of covering the picks. */
-  .gridTable th:first-child { width: 128px; min-width: 128px; max-width: 128px; padding-left: 0; white-space: normal; overflow-wrap: anywhere; line-height: 1.25; }
+  .gridTable th:first-child { width: 132px; min-width: 132px; max-width: 132px; padding-left: 0; white-space: normal; overflow-wrap: anywhere; line-height: 1.25; }
   .pickHeader .ctaQuiet { margin-top: 12px; }
 }
 

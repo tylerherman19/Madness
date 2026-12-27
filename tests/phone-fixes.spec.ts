@@ -57,13 +57,12 @@ test('the result confirmation opens at the tapped game', async ({ page }) => {
 test('game times are in the viewer’s own zone on every public page', async ({ page }) => {
   await addGames(page.request) // 19:00 UTC: 2:00 PM Eastern, 1:00 PM Central
   await page.goto('/schedule')
-  await expect(page.getByText('Times are EST')).toBeVisible()
   const main = page.getByRole('main')
   await expect(main.getByText('2:00 PM', { exact: true })).toHaveCount(9)
   await expect(main.getByText('1:00 PM', { exact: true })).toHaveCount(1) // the fixture's own earlier game
   await expect(page.getByLabel('Scores', { exact: true })).toContainText('2:00 PM')
   await page.goto('/sweat')
-  await expect(main).toContainText(/Updated .* EST/)
+  await expect(main).toContainText(/Updated \d+:\d\d [AP]M/)
 })
 
 test('a pick grid full of results does not make the page wider than the phone', async ({ page }) => {
@@ -91,5 +90,5 @@ test('a long entry name wraps in the pick grid', async ({ page }) => {
   expect(response.ok(), await response.text()).toBeTruthy()
   await page.goto('/grid')
   const box = await page.getByRole('rowheader', { name: /Alexandria/ }).boundingBox()
-  expect(box!.width).toBeLessThanOrEqual(130)
+  expect(box!.width).toBeLessThanOrEqual(132)
 })
