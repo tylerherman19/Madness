@@ -4,11 +4,12 @@
 import { SignJWT } from 'jose'
 import { createHmac, randomUUID } from 'node:crypto'
 import { execSync } from 'node:child_process'
-import { appendFileSync } from 'node:fs'
+import { appendFileSync, mkdirSync } from 'node:fs'
 import { APP, ADAPTER, assertLocal, sleep, percentile, nextIp } from './sim/lib.mjs'
 import { seedSeason, ACTIVE } from '../tests/support/seedSeason.mjs'
 assertLocal(APP); assertLocal(ADAPTER)
-const OUT = 'docs/audits/evidence/load-local.txt'
+mkdirSync('work', { recursive: true })
+const OUT = 'work/load-local.txt'
 const log = (t = '') => { appendFileSync(OUT, t + '\n'); console.log(t) }
 const [mode, arg1, arg2] = process.argv.slice(2)
 const secret = new TextEncoder().encode(process.env.SESSION_SECRET ?? 'fixture-only-signing-secret-at-least-32-characters')

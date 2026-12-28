@@ -8,7 +8,7 @@ import * as W from './world.mjs'
 
 const N = Number(process.env.SIM_ENTRIES ?? 1000)
 const REAL_SIGNUPS = Number(process.env.SIM_REAL_SIGNUPS ?? 100)
-const ev = new Evidence(process.env.SIM_EVIDENCE ?? 'docs/audits/evidence/simulation-run.txt')
+const ev = new Evidence(process.env.SIM_EVIDENCE ?? 'work/simulation-run.txt')
 const E = (label, ok, detail) => ev.check(label, ok, detail)
 if (centralHour() >= 23) throw new Error('Run before 8 PM Central: pick windows are placed on today')
 

@@ -83,4 +83,4 @@ Run backups/retention outside pick-deadline traffic: the existing consistent sna
 
 To pause: turn email master switch off, set record-only mode, disable new scheduler dispatch and repository worker variable. Preserve all queue/receipt records. Already-started provider requests cannot be recalled. To roll back application code, retain additive schema and data; do not drop new tables. Old app binaries do not satisfy new operational semantics, so keep delivery and old worker paths paused until a reviewed recovery/redeployment. Verify applied function definitions and role grants after any schema recovery.
 
-Recovery dashboard intentionally shows backup/restore telemetry as unavailable unless independently observed; inspect the actual backup workflow artifact and restore result. Do not substitute a fabricated timestamp.
+Recovery dashboard intentionally shows backup/restore telemetry as unavailable unless independently observed; inspect the actual backup workflow run and the private copy. Do not substitute a fabricated timestamp.
