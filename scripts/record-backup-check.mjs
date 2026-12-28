@@ -1,4 +1,4 @@
-// Run only after the encrypted artifact upload has succeeded. No backup rows,
+// Run only after the private copy has been stored and verified. No backup rows,
 // credentials, response bodies or provider errors belong in workflow logs.
 import { readFile } from 'node:fs/promises'
 import { resolve } from 'node:path'
@@ -14,7 +14,7 @@ class BackupCheckError extends Error {}
 const validTime = value => typeof value === 'string' && Number.isFinite(Date.parse(value))
 const validId = value => typeof value === 'string' && /^[1-9][0-9]{0,19}$/.test(value)
 
-export async function recordBackupChecks({ supabaseUrl, serviceKey, encryptionKey, githubRepository, githubRunId, commitSha, artifactId, archives }, {
+export async function recordBackupChecks({ supabaseUrl, serviceKey, encryptionKey, githubRepository, githubRunId, commitSha, archives }, {
  read = readFile, decrypt = decryptBackup, verify = restoreCheck, request = fetch, now = () => new Date(),
 } = {}) {
  let target
@@ -23,8 +23,8 @@ export async function recordBackupChecks({ supabaseUrl, serviceKey, encryptionKe
   throw new BackupCheckError('Backup telemetry is restricted to the verified Madness project')
  if (typeof serviceKey !== 'string' || !serviceKey || typeof encryptionKey !== 'string' || encryptionKey.length < 32)
   throw new BackupCheckError('Existing backup and service-role credentials must be configured')
- if (githubRepository !== REPOSITORY || !validId(githubRunId) || typeof commitSha !== 'string' || !/^[a-f0-9]{40}$/.test(commitSha) || !validId(artifactId))
-  throw new BackupCheckError('Verified repository, source revision, workflow run and uploaded artifact are required')
+ if (githubRepository !== REPOSITORY || !validId(githubRunId) || typeof commitSha !== 'string' || !/^[a-f0-9]{40}$/.test(commitSha))
+  throw new BackupCheckError('Verified repository, source revision, and workflow run are required')
  if (!Array.isArray(archives) || archives.length !== 2 || SCHEMAS.some(schema => archives.filter(archive => archive?.schema === schema).length !== 1) || archives.some(archive => typeof archive.file !== 'string' || !archive.file))
   throw new BackupCheckError('Exactly one public and one sandbox encrypted archive are required')
 
@@ -51,7 +51,7 @@ export async function recordBackupChecks({ supabaseUrl, serviceKey, encryptionKe
   const record = {
    key: KEY, status: 'done', attempts: 0, token: null, lease_until: null, last_error: null,
    last_success_at: checkedAt, updated_at: checkedAt, next_attempt_at: checkedAt,
-   progress: { ...result, github_run_id: githubRunId, commit_sha: commitSha, artifact_id: artifactId, artifact_status: 'uploaded', verified_schemas: SCHEMAS },
+   progress: { ...result, github_run_id: githubRunId, commit_sha: commitSha, storage: 'private', verified_schemas: SCHEMAS },
   }
   let response
   try {
@@ -74,7 +74,7 @@ export async function recordBackupChecks({ supabaseUrl, serviceKey, encryptionKe
    throw new BackupCheckError('Saved backup observation could not be verified')
  }
  // Deliberately return only reviewed aggregate fields, never snapshot content.
- return { ok: true, checked_at: checkedAt, github_run_id: githubRunId, commit_sha: commitSha, artifact_id: artifactId, schemas: verified }
+ return { ok: true, checked_at: checkedAt, github_run_id: githubRunId, commit_sha: commitSha, schemas: verified }
 }
 
 if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
@@ -82,7 +82,7 @@ if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.ur
   const result = await recordBackupChecks({
    supabaseUrl: process.env.SUPABASE_URL, serviceKey: process.env.SUPABASE_SERVICE_ROLE_KEY,
    encryptionKey: process.env.BACKUP_ENCRYPTION_KEY, githubRepository: process.env.GITHUB_REPOSITORY,
-   githubRunId: process.env.GITHUB_RUN_ID, commitSha: process.env.GITHUB_SHA, artifactId: process.env.BACKUP_ARTIFACT_ID,
+   githubRunId: process.env.GITHUB_RUN_ID, commitSha: process.env.GITHUB_SHA,
    archives: SCHEMAS.map(schema => ({ schema, file: `work/backup-${schema}.json.enc` })),
   })
   console.log(JSON.stringify(result))

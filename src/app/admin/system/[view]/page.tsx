@@ -42,8 +42,8 @@ function backupObservation(value: unknown, schema: string) {
   if (
     row.key !== 'recovery:backup-restore' || row.status !== 'done' ||
     !time(row.last_success_at) || !time(progress.snapshot_created_at) ||
-    progress.schema !== schema || progress.artifact_status !== 'uploaded' ||
-    !id(progress.github_run_id) || !id(progress.artifact_id) ||
+    progress.schema !== schema || progress.storage !== 'private' ||
+    !id(progress.github_run_id) ||
     typeof progress.commit_sha !== 'string' || !/^[a-f0-9]{40}$/.test(progress.commit_sha) ||
     typeof progress.tables !== 'number' || !Number.isSafeInteger(progress.tables) || progress.tables < 1 ||
     typeof progress.rows !== 'number' || !Number.isSafeInteger(progress.rows) || progress.rows < 0 ||
@@ -54,7 +54,7 @@ function backupObservation(value: unknown, schema: string) {
   return {
     checkedAt: row.last_success_at, snapshotAt: progress.snapshot_created_at,
     schema, tables: progress.tables, rows: progress.rows,
-    runId: progress.github_run_id, artifactId: progress.artifact_id, commitSha: progress.commit_sha,
+    runId: progress.github_run_id, commitSha: progress.commit_sha,
   }
 }
 export default async function SystemView({
@@ -128,7 +128,7 @@ export default async function SystemView({
   const backup = backupResult && !backupResult.error
     ? backupObservation(backupResult.data, (await isTestMode()) ? 'sandbox' : 'public')
     : null
-  const backupArtifactMayBeExpired = backup && new Date().getTime() - Date.parse(backup.checkedAt) >= 14 * 86400000
+  const backupCopyMayBeExpired = backup && new Date().getTime() - Date.parse(backup.checkedAt) >= 30 * 86400000
   const pagination = (
     <nav aria-label="Record pages">
       {page > 0 && (
@@ -565,12 +565,12 @@ export default async function SystemView({
             <dt>Restore verified</dt><dd>{stamp(backup.checkedAt)}</dd>
             <dt>Snapshot created</dt><dd>{stamp(backup.snapshotAt)}</dd>
             <dt>Coverage in this schema</dt><dd>{backup.schema} · {backup.tables} tables · {backup.rows} rows reconciled</dd>
-            <dt>Archives verified in this run</dt><dd>Public and sandbox, each restored into an isolated database after encrypted artifact upload</dd>
-            <dt>Workflow evidence</dt><dd><a href={`https://github.com/tylerherman19/Madness/actions/runs/${backup.runId}`}>Run {backup.runId}</a> · artifact {backup.artifactId}</dd>
+            <dt>Archives verified in this run</dt><dd>Public and sandbox, each restored into an isolated database after being stored in private storage</dd>
+            <dt>Workflow evidence</dt><dd><a href={`https://github.com/tylerherman19/Madness/actions/runs/${backup.runId}`}>Run {backup.runId}</a></dd>
             <dt>Matching source</dt><dd><a href={`https://github.com/tylerherman19/Madness/commit/${backup.commitSha}`}>{backup.commitSha.slice(0, 12)}</a></dd>
           </dl>
-          <p>{backupArtifactMayBeExpired ? 'The recorded artifact may have expired. ' : ''}Encrypted artifacts are retained for 14 days. This observation records the checks at the time shown; confirm the artifact remains available before recovery.</p>
-        </> : <p role="status">Backup and restore status: <strong>Unknown</strong>. No verified restore observation is available for this schema. Check the workflow run and encrypted artifact; a job starting or an absent error does not establish recoverability.</p>}
+          <p>{backupCopyMayBeExpired ? 'The recorded copy may have been pruned. ' : ''}Encrypted copies are kept in the private madness-backups bucket for 30 days. This observation records the checks at the time shown; confirm the copy is still there before recovery.</p>
+        </> : <p role="status">Backup and restore status: <strong>Unknown</strong>. No verified restore observation is available for this schema. Check the workflow run and the private copy; a job starting or an absent error does not establish recoverability.</p>}
         <p>
           Backups include new delivery, revision, campaign and operational
           tables. Run the encrypted backup workflow outside deadline traffic.

@@ -15,7 +15,7 @@ const NOW = new Date(Date.now() - 120000).toISOString()
 const SNAPSHOT_TIME = new Date(Date.parse(NOW) - 300000).toISOString()
 const CONFIG = {
  supabaseUrl: 'https://ugyimdqnyanmxayhdvje.supabase.co', serviceKey: 'fixture-service-role', encryptionKey: SECRET,
- githubRepository: 'tylerherman19/Madness', githubRunId: '123456', commitSha: 'a'.repeat(40), artifactId: '98765',
+ githubRepository: 'tylerherman19/Madness', githubRunId: '123456', commitSha: 'a'.repeat(40),
  archives: ['public', 'sandbox'].map(schema => ({ schema, file: `${schema}.enc` })),
 }
 function fixture(overrides = {}) {
@@ -43,21 +43,21 @@ test('backup observations require both isolated restores, route each schema and 
  assert.ok(calls.every(call => call.url === `${CONFIG.supabaseUrl}/rest/v1/operation_runs?on_conflict=key` && call.options.redirect === 'error'))
  assert.ok(calls.every(call => call.record.key === 'recovery:backup-restore' && call.record.status === 'done' && call.record.last_success_at === NOW))
  assert.deepEqual(calls.map(call => call.record.progress.schema), ['public', 'sandbox'])
- assert.ok(calls.every(call => call.record.progress.artifact_status === 'uploaded' && call.record.progress.artifact_id === CONFIG.artifactId))
+ assert.ok(calls.every(call => call.record.progress.storage === 'private'))
  assert.ok(calls.every(call => JSON.stringify(call.record.progress.verified_schemas) === '["public","sandbox"]'))
  assert.equal(JSON.stringify({ summary, records: calls.map(call => call.record) }).includes(PRIVATE), false)
  assert.equal(JSON.stringify(summary).includes(SECRET), false)
 })
 
-test('wrong targets, incomplete schema coverage and missing upload provenance do not access files or send credentials', async () => {
+test('wrong targets, incomplete schema coverage and missing run provenance do not access files or send credentials', async () => {
  let accesses = 0
  const deps = { read: async () => { accesses++; throw new Error(PRIVATE) }, request: async () => { accesses++; throw new Error(SECRET) } }
  for (const supabaseUrl of ['https://other.supabase.co', `${CONFIG.supabaseUrl}.evil.test`, `${CONFIG.supabaseUrl}/elsewhere`, `${CONFIG.supabaseUrl}/?target=elsewhere`, 'https://user@ugyimdqnyanmxayhdvje.supabase.co'])
   await assert.rejects(recordBackupChecks({ ...CONFIG, supabaseUrl }, deps), /restricted to the verified Madness project/)
  for (const archives of [[CONFIG.archives[0]], [CONFIG.archives[0], CONFIG.archives[0]], [{ schema: 'private', file: 'private.enc' }, CONFIG.archives[1]]])
   await assert.rejects(recordBackupChecks({ ...CONFIG, archives }, deps), /one public and one sandbox/)
- for (const patch of [{ artifactId: undefined }, { githubRunId: 123456 }, { githubRepository: 'other/repository' }, { commitSha: 'not-a-source-revision' }])
-  await assert.rejects(recordBackupChecks({ ...CONFIG, ...patch }, deps), /uploaded artifact are required/)
+ for (const patch of [{ githubRunId: 123456 }, { githubRepository: 'other/repository' }, { commitSha: 'not-a-source-revision' }])
+  await assert.rejects(recordBackupChecks({ ...CONFIG, ...patch }, deps), /workflow run are required/)
  assert.equal(accesses, 0)
 })
 

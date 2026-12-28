@@ -1,7 +1,8 @@
 // Shared helpers for the local simulation and load scripts. Everything here talks
 // to 127.0.0.1 only; assertLocal() refuses any other target.
 import * as pg from 'pg'
-import { appendFileSync, writeFileSync, existsSync } from 'node:fs'
+import { appendFileSync, writeFileSync, existsSync, mkdirSync } from 'node:fs'
+import { dirname } from 'node:path'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 
@@ -95,7 +96,7 @@ export async function worker(kind, { force = true } = {}) {
 
 // ----------------------------------------------------------------- evidence
 export class Evidence {
-  constructor(file) { this.file = file; this.pass = 0; this.fail = 0; this.failures = []; writeFileSync(file, '') }
+  constructor(file) { this.file = file; this.pass = 0; this.fail = 0; this.failures = []; mkdirSync(dirname(file), { recursive: true }); writeFileSync(file, '') }
   line(text) { appendFileSync(this.file, text + '\n'); console.log(text) }
   section(text) { this.line(`\n== ${text}`) }
   check(label, ok, detail = '') {

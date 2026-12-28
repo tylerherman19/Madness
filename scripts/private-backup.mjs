@@ -1,14 +1,12 @@
 // Private copy of the encrypted nightly backup (SEC-01, REL-06).
 //
-// The repository is public, so its Actions artifacts can be listed and
-// downloaded by any signed-in GitHub user. This stores the same encrypted
-// archives in a PRIVATE Supabase Storage bucket on the existing project (no new
-// service or recurring cost), proves the stored copy is not publicly readable,
-// downloads it back, decrypts it and restores it into an isolated in-memory
-// database, then prunes old copies.
+// Stores the encrypted archives in a PRIVATE Supabase Storage bucket on the
+// existing project (no new service or recurring cost), proves the stored copy
+// is not publicly readable, downloads it back, decrypts it and restores it into
+// an isolated in-memory database, then prunes old copies.
 //
 // Limitation (REL-06): the bucket lives in the same Supabase project as the
-// data. It protects against bad writes, deletions and a lost GitHub artifact,
+// data. It protects against bad writes and deletions,
 // not against losing the project itself.
 //
 // Never prints backup content, credentials or provider response bodies.
