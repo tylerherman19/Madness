@@ -1,7 +1,7 @@
 import InfoPage from '@/app/components/InfoPage'
 import { pageMetadata } from '@/lib/site'
 
-export const metadata = pageMetadata('Privacy Policy', 'The Pick and Pray privacy policy.', '/privacy')
+export const metadata = pageMetadata('Privacy Policy', 'The Pick and Pray privacy policy.', '/privacy', false)
 
 // The owner approves this wording. Don't expand it.
 export default function PrivacyPage() {

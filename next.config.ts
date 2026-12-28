@@ -33,6 +33,10 @@ const nextConfig: NextConfig = {
   // page also replaces an old copy as soon as it is shown: see FreshCopy for
   // the visitor's own picks and ContestRefresh for the contest.
   experimental: { staleTimes: { dynamic: 30 } },
-  async headers() { return [{ source: '/(.*)', headers: securityHeaders }] },
+  // The demo's players are made up, so search engines are asked not to list it.
+  async headers() {
+    const demo = process.env.DEMO_MODE === 'true' ? [{ key: 'X-Robots-Tag', value: 'noindex' }] : []
+    return [{ source: '/(.*)', headers: [...securityHeaders, ...demo] }]
+  },
 }
 export default nextConfig

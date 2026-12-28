@@ -198,7 +198,7 @@ function byTip(a: ScheduleGame, b: ScheduleGame): number {
   return new Date(a.kickoff).getTime() - new Date(b.kickoff).getTime()
 }
 
-export const metadata = pageMetadata('Game Schedule', 'See the current college basketball schedule and game times for the Pick and Pray pool.', '/schedule', true)
+export const metadata = pageMetadata('Game Schedule', 'See the current college basketball schedule and game times for the Pick and Pray pool.', '/schedule', false)
 
 export default async function SchedulePage() {
   const pool = await getPoolConfig()
