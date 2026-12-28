@@ -1,6 +1,7 @@
 'use client'
 
 import { useEffect } from 'react'
+import { restoreArrivalHash } from '@/lib/arrivalHash'
 
 // Today's Standings and Rules links (/#standings, /#rules) are followed from
 // other pages. The page arrives behind a loading screen, so the browser's own
@@ -8,6 +9,7 @@ import { useEffect } from 'react'
 // is in.
 export default function ScrollToHash() {
   useEffect(() => {
+    restoreArrivalHash()
     const id = decodeURIComponent(window.location.hash.slice(1))
     if (!id) return
     document.getElementById(id)?.scrollIntoView({ behavior: 'instant' })

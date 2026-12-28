@@ -75,3 +75,34 @@ test('nothing else can be changed, even by the organizer', async ({ page }) => {
     expect((await response.json()).error, path).toBe('This is a demo, so changes here are not saved.')
   }
 })
+
+// Here because the fault it guards against (lib/arrivalHash.ts) only shows in a production build.
+test('the logo always goes to the top of the home page', async ({ browser }) => {
+  const phone = await browser.newContext({ viewport: { width: 390, height: 664 }, isMobile: true, hasTouch: true })
+  const page = await phone.newPage()
+  const logo = page.getByRole('link', { name: 'Pick and Pray, home' })
+  const atTop = async () => {
+    await expect(page).toHaveURL('/')
+    await expect.poll(() => page.evaluate(() => window.scrollY)).toBe(0)
+  }
+  // Opened at a section, as a phone does when it reopens the tab.
+  await page.goto('/#standings')
+  await expect(page.locator('#standings')).toBeInViewport()
+  await expect(page).toHaveURL('/#standings')
+  await logo.tap()
+  await atTop()
+  for (const [name, path] of [['Pick grid', '/grid'], ['Rules', '/#rules'], ['Schedule', '/schedule']]) {
+    await page.getByRole('button', { name: 'Open menu' }).tap()
+    await page.getByRole('navigation', { name: 'Menu' }).getByRole('link', { name }).tap()
+    await expect(page).toHaveURL(path)
+    await logo.tap()
+    await atTop()
+  }
+  // With the menu open at home, the logo closes it.
+  await page.getByRole('button', { name: 'Open menu' }).tap()
+  await logo.tap()
+  await expect(page.getByRole('navigation', { name: 'Menu' })).toHaveCount(0)
+  // The whole height of the bar is the logo's, not just the letters.
+  expect((await logo.boundingBox())!.height).toBeGreaterThanOrEqual(44)
+  await phone.close()
+})

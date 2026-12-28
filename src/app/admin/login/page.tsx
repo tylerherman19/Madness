@@ -42,10 +42,10 @@ export default function AdminLoginPage() {
   return (
     <div className={styles.page}>
       <div className={styles.card}>
-        <div className={styles.brand}>
+        <Link href="/" className={styles.brand} aria-label="Pick and Pray, back to the pool">
           <BrandMark size={32} tone="light" />
           <span className={styles.brandName}>Pick and Pray<small>Admin</small></span>
-        </div>
+        </Link>
         <h1 className={styles.title}>Admin log in</h1>
         <form onSubmit={handleSubmit} className="space-y-4">
           <div>

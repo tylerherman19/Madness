@@ -111,7 +111,8 @@ export default function SiteHeader({
   return (
     <header className={s.header} style={theme}>
       <div className={s.headerInner}>
-        <Link className={s.brand} href="/" aria-label="Pick and Pray, home">
+        {/* Already home, the page stays as it is, so the menu has to close itself. */}
+        <Link className={s.brand} href="/" aria-label="Pick and Pray, home" onClick={() => setMenuOpen(false)}>
           <BrandMark />
           <span className={s.brandName}>Pick and Pray</span>
         </Link>

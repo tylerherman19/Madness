@@ -216,6 +216,7 @@ a:focus-visible, button:focus-visible, input:focus-visible, select:focus-visible
   .admin-canvas { padding: 56px 0 24px; }
   .admin-rail { inset: 0 0 auto; width: auto; height: 56px; border: 0; border-bottom: 1px solid var(--line); }
   .admin-rail-inner { flex-direction: row; align-items: center; height: 56px; padding: 0 16px; }
+  .admin-brand { align-self: stretch; }
   .admin-brand svg { width: 26px; height: 26px; }
   .admin-brand small { display: none; }
   .admin-desktop-links, .admin-logout, .admin-rail .workspace-switch { display: none; }
