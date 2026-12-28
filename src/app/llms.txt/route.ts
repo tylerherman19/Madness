@@ -65,7 +65,7 @@ Pick a team. If it wins, you're back tomorrow. If it loses, you're done. You can
 - **Results:** By hand, someone checks each score against each pick. Here, grading is automatic.
 - **"Who's still in?"** By hand, someone has to answer. Here, everyone can look.
 
-## The full rules
+## The rules
 
 - **Entry:** One entry per person.
 - **Start:** The pool begins with the Round of 64. The opening games before it don't count, but their winners can be picked in the Round of 64.
