@@ -44,3 +44,12 @@ jobs:
           SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
           BACKUP_ENCRYPTION_KEY: ${{ secrets.BACKUP_ENCRYPTION_KEY }}
         run: node scripts/record-backup-check.mjs
+      # A second copy outside Supabase, in a private repository that only holds
+      # backups. Skips with a warning until BACKUP_REPO_TOKEN is set.
+      - name: Store and verify the second copy
+        env:
+          BACKUP_REPO: tylerherman19/madness-backups
+          BACKUP_REPO_TOKEN: ${{ secrets.BACKUP_REPO_TOKEN }}
+          BACKUP_ENCRYPTION_KEY: ${{ secrets.BACKUP_ENCRYPTION_KEY }}
+          BACKUP_ENCRYPTION_KEY_PREVIOUS: ${{ secrets.BACKUP_ENCRYPTION_KEY_PREVIOUS }}
+        run: node scripts/offsite-backup.mjs
