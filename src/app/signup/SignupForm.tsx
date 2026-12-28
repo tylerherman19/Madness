@@ -118,6 +118,8 @@ export default function SignupForm() {
                   >
                     {loading ? 'Joining…' : 'Create my account'}
                   </button>
+                  {/* New tabs, so a half-filled form isn't lost. */}
+                  <p>By joining, you agree to the <a href="/terms" target="_blank">terms and conditions</a> and <a href="/privacy" target="_blank">privacy policy</a>.</p>
                 </form>
               </div>
 

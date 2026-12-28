@@ -29,5 +29,5 @@ export function revalidateContest({ picksOnly = false }: { picksOnly?: boolean }
 // every public page is, including the ones built ahead for everyone.
 export function revalidateModeChange() {
   revalidateContest()
-  for (const path of ['/schedule', '/login', '/signup']) revalidatePath(path)
+  for (const path of ['/schedule', '/login', '/signup', '/privacy', '/terms']) revalidatePath(path)
 }
