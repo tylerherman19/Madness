@@ -61,7 +61,7 @@
 
 .header { position: relative; z-index: 60; background: var(--pp-head); color: var(--pp-on-dark); font-family: var(--pp-sans); }
 .headerInner { display: flex; align-items: center; gap: 28px; max-width: 1280px; height: 64px; margin: 0 auto; padding: 0 32px; box-sizing: border-box; }
-.brand { display: flex; align-items: center; gap: 10px; color: var(--pp-on-dark); text-decoration: none; flex: none; }
+.brand { display: flex; align-items: center; align-self: stretch; gap: 10px; color: var(--pp-on-dark); text-decoration: none; flex: none; }
 .brandName { font-family: var(--pp-display); font-weight: var(--pp-heavy); font-size: var(--pp-text-xl); letter-spacing: .02em; text-transform: uppercase; white-space: nowrap; }
 .nav { display: flex; align-items: center; gap: 24px; margin-left: auto; font-size: var(--pp-text-md); font-weight: var(--pp-semibold); }
 .nav button { padding: 21px 0; border: 0; background: none; color: var(--pp-on-dark-2); font: inherit; cursor: pointer; }
