@@ -64,6 +64,19 @@ export function gameForTeam(team: string, games: Game[]): Game | undefined {
   return games.find((g) => g.home_team === team || g.away_team === team)
 }
 
+// What the public spreadsheet shows for one entry's day. Stricter than the
+// site: a team is named only once its own game is over, so a pick that is
+// locked but still being played reads "Hidden", as it does before the lock.
+export function downloadPickText(teams: string[], slate: SlateLock, games: Game[], now: Date): string {
+  if (!teams.length) return ''
+  const revealed = isPickRevealed(slate, games, now)
+  const shown = teams.map((team) => {
+    const game = gameForTeam(team, games)
+    return revealed && game && game.result !== 'pending' ? team : 'Hidden'
+  })
+  return shown.every((text) => text === 'Hidden') ? 'Hidden' : shown.join(' / ')
+}
+
 // Early access to the next day requires a final win, not merely a game that
 // has tipped or a player row that has not yet been graded as eliminated.
 export function didPickWin(pick: { slate_id: string; team: string; loss_excused?: boolean }, games: Game[]): boolean {

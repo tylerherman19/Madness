@@ -1,7 +1,7 @@
 import { allRows } from '@/lib/db'
 import writeExcelFile, { type Cell, type SheetData } from 'write-excel-file/node'
 import { buildPickPeriods } from '@/lib/competition'
-import { isPickRevealed, slateDeadline } from '@/lib/deadline'
+import { downloadPickText } from '@/lib/deadline'
 import { getPoolConfig } from '@/lib/pool'
 import { getDb, getEffectiveNow, isTestMode } from '@/lib/testMode'
 import type { SupabaseClient } from '@supabase/supabase-js'
@@ -47,12 +47,10 @@ const headerCell = (value: string, align: 'left' | 'center' = 'center'): Cell =>
   height: 28,
 })
 
-// The workbook is the same for every visitor and only ever holds revealed
-// picks (unrevealed ones read "Hidden"), so one build is shared for a few
-// seconds instead of being rebuilt from every player, pick and game on each
-// request. A copy never outlives the next lock it was built before, so the
-// picks that reveal at a lock are in the very next download. Sandbox
-// (test-mode) requests are never shared.
+// The workbook is the same for every visitor and only names picks whose game
+// is over (the rest read "Hidden"), so one build is shared for a few seconds
+// instead of being rebuilt from every player, pick and game on each request.
+// Sandbox (test-mode) requests are never shared.
 const SHARE_SECONDS = 10
 type Built = { body: Uint8Array; filename: string; until: number }
 const shared = new Map<string, { built: Built } | { pending: Promise<Built> }>()
@@ -139,13 +137,8 @@ async function build(supabase: SupabaseClient): Promise<Built> {
       gamesBySlate.set(game.slate_id, games)
     }
     const now = await getEffectiveNow()
-    // The soonest moment this copy would read differently: the next lock.
-    let until = now.getTime() + SHARE_SECONDS * 1000
-    for (const slate of includedSlates) {
-      const lock = slateDeadline(slate, gamesBySlate.get(slate.id) ?? [])
-      if (lock && lock > now) until = Math.min(until, lock.getTime())
-      if (!lock) until = Math.min(until, now.getTime() + 2000) // times still being announced
-    }
+    // Real time, not `now`: the demo's clock runs months away from it.
+    const until = Date.now() + SHARE_SECONDS * 1000
 
     const sheetData: SheetData = [
       [
@@ -163,11 +156,7 @@ async function build(supabase: SupabaseClient): Promise<Built> {
         },
         ...includedSlates.map((slate): Cell => {
           const teams = pickMap.get(`${player.id}:${slate.id}`) ?? []
-          const value = !teams.length
-            ? ''
-            : isPickRevealed(slate, gamesBySlate.get(slate.id) ?? [], now)
-              ? teams.join(' / ')
-              : 'Hidden'
+          const value = downloadPickText(teams, slate, gamesBySlate.get(slate.id) ?? [], now)
           return {
             value,
             align: 'center',
