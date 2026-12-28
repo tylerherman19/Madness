@@ -57,13 +57,17 @@ Pick a team. If it wins, you're back tomorrow. If it loses, you're done. You can
 - **Room to fix things.** Correct a result or a pick when needed, with a record of what changed.
 - **A ready-made recap.** Copy the day's summary and paste it into the group chat.
 
-## Pick and Pray or a spreadsheet?
+## Why not just use a spreadsheet?
 
-- **Collecting picks:** By hand, they arrive in texts and emails. Here, players enter their own.
-- **Deadlines:** By hand, someone has to check what came in late. Here, picks lock on time.
-- **Used teams:** By hand, someone has to look back through every day. Here, a used team can't be picked again.
-- **Results:** By hand, someone checks each score against each pick. Here, grading is automatic.
-- **"Who's still in?"** By hand, someone has to answer. Here, everyone can look.
+With a spreadsheet, one person does all the work. They collect picks from texts and emails, check who was late, look up who has used which team, grade every game and keep telling everyone who's still in.
+
+Pick and Pray does that work instead:
+
+- Players enter their own picks on the site.
+- Picks lock at the deadline, so nobody has to check for late ones.
+- Players can't pick a team they've already used.
+- Picks are graded automatically when games end.
+- Anyone can open the site to see who's still in.
 
 ## The rules
 
