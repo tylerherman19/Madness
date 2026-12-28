@@ -14,14 +14,12 @@ This page is written by Pick and Pray. If it ever differs from the rules on the 
 ## Quick facts
 
 - **What it is:** A website for running and playing a March Madness survivor pool
-- **Tournament:** The 2027 men's college basketball tournament
-- **First pool day:** Thursday, March 18, 2027
-- **Final:** Monday, April 5, 2027
+- **Tournament:** The men's college basketball tournament, starting with the Round of 64
 - **Format:** One team a day, and no team twice
-- **Entry:** $25, one entry per person
-- **Winner:** The last player standing wins the full pot
+- **Entry:** One entry per person
+- **Winner:** The last player standing
 - **Works on:** Any phone or computer with a web browser, with no app to install
-- **Before March 18:** The site shows a countdown. New players can join, and picks open once the first day's games are set.
+- **Before the tournament:** The site shows a countdown. New players can join, and picks open once the first day's games are set.
 - **Website:** ${siteUrl}
 - **Live demo:** https://pickandpray-demo.vercel.app (made-up players and sample results)
 
@@ -58,7 +56,6 @@ Pick a team. If it wins, you're back tomorrow. If it loses, you're done. You can
 - **Easy setup.** Players can sign up themselves, or the organizer can add them or import a list.
 - **Room to fix things.** Correct a result or a pick when needed, with a record of what changed.
 - **A ready-made recap.** Copy the day's summary and paste it into the group chat.
-- **Exports.** Download the players and picks as spreadsheet files.
 
 ## Pick and Pray or a spreadsheet?
 
@@ -70,23 +67,14 @@ Pick a team. If it wins, you're back tomorrow. If it loses, you're done. You can
 
 ## The full rules
 
-- **Entry:** One entry per person. The fee is $25.
-- **Start:** The pool begins with the Round of 64 on Thursday, March 18, 2027. The March 16 and 17 opening games don't count, but their winners can be picked in the Round of 64.
+- **Entry:** One entry per person.
+- **Start:** The pool begins with the Round of 64. The opening games before it don't count, but their winners can be picked in the Round of 64.
 - **Daily pick:** Pick one team playing that day before the day's first game starts. A win moves you on. A loss puts you out.
 - **No repeats:** You can use each team only once in the tournament.
-- **Elite Eight:** Pick two teams across March 27 and 28. Both can play on the same day. Both picks are due before Saturday's first game, and both teams must win.
+- **Elite Eight:** Pick two teams across the round's two days. Both can play on the same day. Both picks are due before Saturday's first game, and both teams must win.
 - **Missed deadline:** You get the best seed you can still use, starting with the No. 1 seeds. AP rank breaks ties. If you have no team left to use, you're out.
-- **Winner:** The last player standing wins the full pot.
-- **Tiebreaker:** If several players survive the championship, or everyone left goes out on the same day, the highest total of seeds from winning picks wins. Players tied for that total split the pot.
-
-### Pool dates
-
-- Round of 64: March 18 and 19
-- Round of 32: March 20 and 21
-- Sweet 16: March 25 and 26
-- Elite Eight: March 27 and 28
-- Final Four: April 3
-- Championship: April 5
+- **Winner:** The last player standing wins.
+- **Tiebreaker:** If several players survive the championship, or everyone left goes out on the same day, the highest total of seeds from winning picks wins. If that's tied too, those players share the win.
 
 ## Common questions
 
@@ -111,13 +99,12 @@ No. It's one entry per person.
 **Do I need to download an app?**
 No. It runs in your web browser.
 
-**Can I see it working before March?**
+**Can I see it working before the tournament?**
 Yes. The demo shows the fourth day of a tournament with 500 made-up entries. Its players, picks and results are sample data, not real ones.
 
 ## Links
 
 - [Home and standings](${siteUrl}/)
-- [Join the pool](${siteUrl}/signup)
 - [Official rules](${siteUrl}/#rules)
 - [Live demo with sample data](https://pickandpray-demo.vercel.app)
 - [Terms and conditions](${siteUrl}/terms)
