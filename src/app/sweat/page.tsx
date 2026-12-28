@@ -16,7 +16,7 @@ import { dayTitle, longDate, weekdayLong } from '@/lib/poolTheme'
 // shows the signed-in player's own pick.
 export const dynamic = 'force-dynamic'
 
-export const metadata = pageMetadata('Sweat Board', 'Follow every pick in the Pick and Pray survivor pool as the games are played.', '/sweat', false)
+export const metadata = pageMetadata('Sweat Board', 'Follow every pick in the Pick and Pray survivor pool as the games are played.', '/sweat', true)
 
 export default async function SweatPage() {
   const [data, { session, picks }, sandbox] = await Promise.all([getContestCore(), loadViewer(), isTestMode()])

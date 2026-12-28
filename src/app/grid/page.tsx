@@ -24,7 +24,7 @@ import GridScroller from './GridScroller'
 // picks stay hidden behind the reveal deadline regardless of cache freshness.
 export const revalidate = 60
 
-export const metadata = pageMetadata('Pick Grid', 'Explore the Pick and Pray survivor pick grid and revealed picks by game day.', '/grid', false)
+export const metadata = pageMetadata('Pick Grid', 'Explore the Pick and Pray survivor pick grid and revealed picks by game day.', '/grid', true)
 
 export default async function GridPage() {
   const refreshRead = getContestRefreshProps('board')

@@ -1,7 +1,9 @@
 import type { MetadataRoute } from 'next'
 import { siteUrl } from '@/lib/site'
 
-// The home page is the only page meant for search. Every other page is noindex.
+// Every public page. Account and admin pages are noindex and stay out.
 export default function sitemap(): MetadataRoute.Sitemap {
-  return [{ url: `${siteUrl}/`, changeFrequency: 'daily' }]
+  const daily = ['/', '/schedule', '/sweat', '/grid'].map(path => ({ url: `${siteUrl}${path}`, changeFrequency: 'daily' as const }))
+  const yearly = ['/privacy', '/terms'].map(path => ({ url: `${siteUrl}${path}`, changeFrequency: 'yearly' as const }))
+  return [...daily, ...yearly]
 }
