@@ -5,6 +5,7 @@ import Link from 'next/link'
 import { usePathname } from 'next/navigation'
 import AdminLogoutButton from './AdminLogoutButton'
 import BrandMark from '@/app/components/BrandMark'
+import { useEased } from '@/app/components/useEased'
 
 const GAME_LINKS: [string,string][]=[['/admin','Overview'],['/admin/players','Players'],['/admin/picks','Picks'],['/admin/results','Results'],['/admin/email','Communications'],['/admin/config','Rules'],['/admin/schedule','Schedule'],['/admin/history','History']]
 const SYSTEM_LINKS: [string,string][]=[['/admin/system','Status'],['/admin/audit','Activity log'],['/admin/system/email','Email'],['/admin/system/advanced','Advanced details']]
@@ -13,6 +14,7 @@ const isCurrent=(path:string,href:string)=>href==='/admin/system/advanced'?path.
 
 export default function AdminNav({ testMode, testing = true }: { testMode: boolean; testing?: boolean }) {
   const [menuOpen, setMenuOpen] = useState(false)
+  const menu = useEased(menuOpen, 'clip-path')
   const path = usePathname()
 
   const system=path.startsWith('/admin/system')||path==='/admin/operations'||path==='/admin/audit'
@@ -53,8 +55,8 @@ export default function AdminNav({ testMode, testing = true }: { testMode: boole
         </button>
       </div>
 
-      {menuOpen && (
-        <div className="admin-mobile-menu">
+      {menu.shown && (
+        <div {...menu.panel} className="admin-mobile-menu">
           <div>
             {LINKS.map(([href, label]) => (
               <Link

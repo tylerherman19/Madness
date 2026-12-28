@@ -41,6 +41,8 @@
   --pp-radius: 6px;                         /* buttons and panels */
   --pp-radius-sm: 4px;                      /* inputs and small badges */
   --pp-motion: 140ms ease;
+  --pp-menu-motion: 320ms cubic-bezier(.4, 0, .2, 1); /* the phone menu and its button */
+  --pp-reveal-motion: 240ms cubic-bezier(.4, 0, .2, 1); /* anything opened or added by a tap */
   min-height: 100vh;
   background: var(--pp-paper);
   color: var(--pp-ink);
@@ -78,15 +80,28 @@
 
 .menuButton, .siteMenu { display: none; }
 .menuButton { flex-direction: column; justify-content: center; gap: 6px; width: 44px; height: 44px; margin-right: -8px; padding: 0 8px; border: 0; background: none; cursor: pointer; }
-.menuButton span { display: block; height: 2px; border-radius: 1px; background: var(--pp-on-dark-2); transition: transform 160ms ease, opacity 160ms ease; }
+.menuButton span { display: block; height: 2px; border-radius: 1px; background: var(--pp-on-dark-2); transition: transform var(--pp-menu-motion), opacity var(--pp-menu-motion); }
 .menuButton[aria-expanded=true] span:nth-child(1) { transform: translateY(8px) rotate(45deg); }
 .menuButton[aria-expanded=true] span:nth-child(2) { opacity: 0; }
 .menuButton[aria-expanded=true] span:nth-child(3) { transform: translateY(-8px) rotate(-45deg); }
-.siteMenu { flex-direction: column; padding: 8px 16px 20px; border-top: 1px solid var(--pp-on-dark-line); background: var(--pp-head); }
+/* Slides down over the page and back up. Lying over the page, it never moves
+   what is below it, so a link to a section still lands in the right place. */
+.siteMenu { position: absolute; top: 100%; left: 0; right: 0; clip-path: inset(0); transition: clip-path var(--pp-menu-motion); flex-direction: column; padding: 8px 16px 20px; border-top: 1px solid var(--pp-on-dark-line); background: var(--pp-head); }
+.siteMenu[data-open=false] { clip-path: inset(0 0 100%); }
+@starting-style { .siteMenu { clip-path: inset(0 0 100%); } }
 .siteMenu a, .siteMenu button { display: flex; align-items: center; width: 100%; min-height: 48px; padding: 0 0 0 12px; border: 0; border-left: 3px solid transparent; background: none; box-sizing: border-box; color: var(--pp-on-dark-2); font-family: var(--pp-sans); font-size: var(--pp-text-md); font-weight: var(--pp-semibold); text-align: left; text-decoration: none; cursor: pointer; }
 .siteMenu a[aria-current=page] { border-left-color: var(--pp-on-dark); color: var(--pp-on-dark); }
 .siteMenu a:hover, .siteMenu button:hover { color: var(--pp-on-dark); }
 .siteMenuName { padding: 10px 0 6px 15px; font-size: var(--pp-text-sm); color: var(--pp-on-dark-2); }
+
+/* Opened by a tap: grows to its height, and back. The sides leave room for focus rings. */
+.reveal { display: grid; grid-template-rows: 1fr; grid-template-columns: minmax(0, 1fr); transition: grid-template-rows var(--pp-reveal-motion); }
+.reveal > div { min-height: 0; margin-inline: -6px; padding-inline: 6px; overflow: hidden; }
+.reveal[data-open=false] { grid-template-rows: 0fr; }
+@starting-style { .reveal { grid-template-rows: 0fr; } }
+/* Rows and games added by a tap fade in where they land. */
+[data-ease=true] :is(.stRow, .teamGroup, .pickGame) { transition: opacity var(--pp-reveal-motion); }
+@starting-style { [data-ease=true] :is(.stRow, .teamGroup, .pickGame) { opacity: 0; } }
 
 /* ------------------------------------------------------------------ ticker */
 
@@ -202,7 +217,7 @@
 .teamBtn[data-state=selected] .teamNote, .teamBtn[data-state=submitted] .teamNote { color: var(--pp-on-dark); }
 .teamBtn[data-state=locked] { color: var(--pp-ink-2); }
 
-.pickCard { padding: 16px; border-radius: var(--pp-radius); border: 1px solid var(--pp-line); background: var(--pp-surface); color: var(--pp-ink); }
+.pickCard { transition: background-color var(--pp-reveal-motion), border-color var(--pp-reveal-motion), color var(--pp-reveal-motion); padding: 16px; border-radius: var(--pp-radius); border: 1px solid var(--pp-line); background: var(--pp-surface); color: var(--pp-ink); }
 .pickCard[data-submitted=true] { border-color: var(--pp-head); background: var(--pp-head); color: var(--pp-on-dark); }
 .pickCard[data-submitted=true] .pickLine { color: var(--pp-on-dark-2); }
 .pickCard .cardTeam { font-size: var(--pp-text-xl); }
@@ -315,7 +330,8 @@
   .dock > span { flex: 1; min-width: 0; }
   .dock small { display: block; font-size: var(--pp-text-xs); font-weight: var(--pp-semibold); }
   .dock b { display: block; font-family: var(--pp-display); font-weight: var(--pp-heavy); font-size: var(--pp-text-lg); line-height: 1.1; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-  .dock .cta { width: auto; height: 44px; margin: 0; padding: 0 20px; font-size: var(--pp-text-md); }
+  @starting-style { .dock .cta { opacity: 0; } }
+  .dock .cta { transition: opacity var(--pp-reveal-motion), filter var(--pp-motion), background-color var(--pp-motion); width: auto; height: 44px; margin: 0; padding: 0 20px; font-size: var(--pp-text-md); }
   .withDock { padding-bottom: 96px; }
   .dockAlert { display: none; }
 

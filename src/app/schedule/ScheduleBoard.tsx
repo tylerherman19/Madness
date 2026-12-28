@@ -12,6 +12,7 @@ import s from '@/app/components/pp.module.css'
 export default function ScheduleBoard({ days, brands, tournament, sandbox = false }: { days: ScheduleDay[]; brands: TeamBrandDirectory; tournament: boolean; sandbox?: boolean }) {
   const [date, setDate] = useState(days.find((d) => d.games.length)?.date ?? days[0]?.date ?? '')
   const [query, setQuery] = useState('')
+  const [moved, setMoved] = useState(false) // another day was chosen
   const { data: live } = useLiveScores(sandbox)
 
   const day = days.find((d) => d.date === date)
@@ -31,7 +32,7 @@ export default function ScheduleBoard({ days, brands, tournament, sandbox = fals
           {days.map((d) => {
             const noon = new Date(`${d.date}T12:00:00`)
             return (
-              <button key={d.date} type="button" role="tab" aria-selected={date === d.date} onClick={() => { setDate(d.date); window.history.replaceState(null, '', `?day=${d.date}`) }}>
+              <button key={d.date} type="button" role="tab" aria-selected={date === d.date} onClick={() => { setDate(d.date); setMoved(true); window.history.replaceState(null, '', `?day=${d.date}`) }}>
                 {noon.toLocaleDateString('en-US', { weekday: 'short' })} {noon.getDate()}
               </button>
             )
@@ -45,7 +46,7 @@ export default function ScheduleBoard({ days, brands, tournament, sandbox = fals
 
       <section style={{ marginTop: 24 }} aria-label={day?.label ?? 'Games'}>
         <div className={s.sectionHead}><h2>{day?.label ?? 'Games'}</h2></div>
-        <div className={`${s.pickGrid} ${s.gameGrid}`}>
+        <div className={`${s.pickGrid} ${s.gameGrid}`} data-ease={moved && !query}>
         {games.map((game, index) => {
           const result = live?.games.find((g) => g.homeTeam === game.homeAbbr && g.awayTeam === game.awayAbbr && g.kickoff.slice(0, 10) === game.kickoff.slice(0, 10))
           const started = result && result.state !== 'pre'

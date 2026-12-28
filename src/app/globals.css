@@ -205,6 +205,12 @@ a:focus-visible, button:focus-visible, input:focus-visible, select:focus-visible
 .system-summary dt { font-weight: 600; }
 .system-links { display: flex; flex-wrap: wrap; gap: 20px; }
 
+/* Dialogs fade in with a small rise, and out again. */
+.modal, .modal > div { transition: opacity 200ms cubic-bezier(.4, 0, .2, 1), transform 200ms cubic-bezier(.4, 0, .2, 1); }
+.modal[data-open=false] { opacity: 0; }
+.modal[data-open=false] > div { transform: translateY(8px); }
+@starting-style { .modal { opacity: 0; } .modal > div { transform: translateY(8px); } }
+
 @media (max-width: 1050px) and (min-width: 761px) {
   .admin-canvas { padding-left: 204px; }
   .admin-rail { width: 204px; }
@@ -222,7 +228,9 @@ a:focus-visible, button:focus-visible, input:focus-visible, select:focus-visible
   .admin-desktop-links, .admin-logout, .admin-rail .workspace-switch { display: none; }
   .admin-menu-button { display: grid; place-content: center; gap: 4px; width: 44px; height: 44px; margin-left: auto; border: 0; background: transparent; }
   .admin-menu-button span { display: block; width: 18px; height: 2px; background: var(--ink); }
-  .admin-mobile-menu { display: block; position: absolute; top: 56px; left: 8px; right: 8px; padding: 8px; border: 1px solid var(--line); border-radius: var(--radius); background: var(--surface); box-shadow: var(--shadow-md); }
+  .admin-mobile-menu { display: block; position: absolute; top: 56px; left: 8px; right: 8px; padding: 8px; border: 1px solid var(--line); border-radius: var(--radius); background: var(--surface); box-shadow: var(--shadow-md); clip-path: inset(0 -24px -24px); transition: clip-path 320ms cubic-bezier(.4, 0, .2, 1); }
+  .admin-mobile-menu[data-open=false] { clip-path: inset(0 -24px 100%); }
+  @starting-style { .admin-mobile-menu { clip-path: inset(0 -24px 100%); } }
   .admin-mobile-menu > div { display: grid; grid-template-columns: 1fr 1fr; }
   .admin-mobile-menu a { padding: 12px; border-radius: var(--radius); color: var(--muted); font-size: 14px; font-weight: 600; }
   .admin-mobile-menu a[aria-current=page] { background: var(--accent-tint); color: var(--ink); }
