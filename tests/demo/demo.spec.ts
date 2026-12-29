@@ -38,6 +38,9 @@ test('day four is under way for anyone with the link', async ({ page }) => {
   await expect(page.getByText('Grand Canyon', { exact: true })).toBeVisible()
   await page.goto('/grid')
   await expect(page.getByRole('heading', { name: 'Pick grid' })).toBeVisible()
+  // The demo's games have started, so nobody can join it.
+  await page.goto('/signup')
+  await expect(page.getByRole('heading', { name: 'Sign-ups are closed' })).toBeVisible()
 })
 
 test('one login is both a player and the organizer', async ({ page }) => {

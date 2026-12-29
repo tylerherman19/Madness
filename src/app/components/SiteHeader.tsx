@@ -106,7 +106,7 @@ export default function SiteHeader({
   const closed = signupsClosed ?? viewer?.signupsClosed ?? true
   const pages = waiting ? links.filter((link) => link.href.startsWith('/#')) : links
   const join = viewer && !signedIn && !closed
-    ? <Link href="/signup" aria-current={path === '/signup' ? 'page' : undefined}>Join pool</Link>
+    ? <Link href="/signup" aria-current={path === '/signup' ? 'page' : undefined}>Join the pool</Link>
     : null
   const logout = signedIn ? <LogoutButton /> : null
 

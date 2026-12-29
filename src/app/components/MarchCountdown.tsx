@@ -54,8 +54,8 @@ export default function MarchCountdown({ pool, players, session, signupsClosed, 
         )}
         {!session && (
           <div className={s.heroActions}>
-            <Link className={s.cta} href="/login">Log in</Link>
-            {!signupsClosed && <Link className={`${s.cta} ${s.ctaQuiet}`} href="/signup">Join pool</Link>}
+            {!signupsClosed && <Link className={s.cta} href="/signup">Join the pool</Link>}
+            <Link className={signupsClosed ? s.cta : `${s.cta} ${s.ctaQuiet}`} href="/login">Log in</Link>
           </div>
         )}
       </section>

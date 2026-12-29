@@ -12,7 +12,7 @@ export type PickState =
 export interface Viewer {
   name: string | null // null when signed out
   pick?: PickState
-  signupsClosed?: boolean // for the header's "Join pool" link
+  signupsClosed?: boolean // for the header's "Join the pool" link
 }
 
 export function pickStateOf({ hasSlate, eliminated, locked, hasPick, made, required }: { hasSlate: boolean; eliminated: boolean; locked: boolean; hasPick: boolean; made?: number; required?: number }): PickState {
