@@ -9,6 +9,7 @@ import type { CompetitionMode } from '@/lib/competition'
 import type { PickState, Viewer } from '@/lib/viewerState'
 import { themeStyle } from '@/lib/poolTheme'
 import { rememberMode, usePoolMode, useRememberedMode } from './PoolMode'
+import { useEased } from './useEased'
 import { useViewer } from './useViewer'
 import s from './pp.module.css'
 
@@ -79,6 +80,7 @@ export default function SiteHeader({
   const viewer = useViewer(account === undefined ? undefined : { name: account, pick, signupsClosed })
   const path = usePathname() ?? '/'
   const [menuOpen, setMenuOpen] = useState(false)
+  const menu = useEased(menuOpen, 'clip-path')
   const theme = themeStyle(shownMode)
 
   useEffect(() => {
@@ -141,8 +143,8 @@ export default function SiteHeader({
           <span /><span /><span />
         </button>
       </div>
-      {menuOpen && (
-        <nav id="site-menu" className={s.siteMenu} aria-label="Menu" onClick={closeOnLink}>
+      {menu.shown && (
+        <nav {...menu.panel} id="site-menu" className={s.siteMenu} aria-label="Menu" onClick={closeOnLink}>
           {signedIn && <div className={s.siteMenuName}>Signed in as {viewer?.name}</div>}
           {pages.map((link) => (
             <Link key={link.href} href={link.href} aria-current={isCurrent(path, link.href) ? 'page' : undefined}>

@@ -66,6 +66,8 @@ export default function StandingsTable({
   // Seed total lists the highest total first; choosing it again flips the order.
   const [seedLowFirst, setSeedLowFirst] = useState(false)
   const [query, setQuery] = useState('')
+  // Rows fade in once a tab or "Show more" is used, never on arrival or while typing.
+  const [moved, setMoved] = useState(false)
   const [openGroups, setOpenGroups] = useState<ReadonlySet<string>>(new Set())
   const name = (team: string) => teamBrands[team]?.shortName ?? team
   // Rows arrive packed (lib/standingsWire.ts); search, sort and the window all
@@ -148,6 +150,7 @@ export default function StandingsTable({
   function chooseSort(key: SortMode) {
     if (key === 'seeds') setSeedLowFirst(sort === 'seeds' ? !seedLowFirst : false)
     setSort(key)
+    setMoved(true)
   }
 
   // Each rendered row carries its position in the FULL list (aria-rowindex), so
@@ -224,6 +227,7 @@ export default function StandingsTable({
   function showMore(list: 'alive' | 'out') {
     const shown = (list === 'alive' ? aliveWindow : outWindow).shown.length
     focusRow.current = { list, index: shown + 1 + headerRows }
+    setMoved(true)
     setLimits({
       key: limitKey,
       alive: list === 'alive' ? aliveLimit + ROWS_STEP : aliveLimit,
@@ -254,6 +258,7 @@ export default function StandingsTable({
         <span role="cell">
           <button type="button" className={s.linkButton} onClick={() => {
             focusRow.current = { list, index: i + 2 + headerRows }
+            setMoved(true)
             setOpenGroups(new Set(openGroups).add(`${list}:${head.group.key}`))
           }}>
             Show {hidden} more<span className="sr-only"> with {head.group.label}</span>
@@ -279,7 +284,7 @@ export default function StandingsTable({
       : column === 'seed' && sort === 'seeds' ? (outWindow.pinned ? 'other' : seedOrder) : undefined
 
   return (
-    <div className={compact ? s.stCompact : undefined}>
+    <div className={compact ? s.stCompact : undefined} data-ease={moved && !query}>
       <div className={s.toolbar}>
         <div className={s.tabs} role="tablist" aria-label="Sort">
           {sorts.map(([key, label]) => (

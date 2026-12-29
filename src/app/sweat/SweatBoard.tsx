@@ -8,6 +8,7 @@ import { useViewerTimeZone } from '@/app/components/LocalTime'
 import { SweatBoardSkeleton } from '@/app/components/PoolLoading'
 import { useSweatFeed } from '@/app/components/useSweatFeed'
 import TeamLogo from '@/app/components/TeamLogo'
+import { Reveal } from '@/app/components/Reveal'
 import type { TeamBrandDirectory } from '@/lib/teamBrand'
 import s from '@/app/components/pp.module.css'
 
@@ -160,7 +161,7 @@ export default function SweatBoard({
                                 {revealed && side.players.length > 0 && <span className={`${s.scorePicks} ${tone}`}>{side.players.length} {side.players.length === 1 ? 'pick' : 'picks'}</span>}
                                 <b className={s.scoreNum}>{game.state === 'pre' ? '' : side.score}</b>
                               </div>
-                              {showNames && side.players.length > 0 && <p className={s.scoreNames}>{side.players.join(', ')}</p>}
+                              {side.players.length > 0 && <Reveal open={showNames}><p className={s.scoreNames}>{side.players.join(', ')}</p></Reveal>}
                             </div>
                           )
                         })}
@@ -251,7 +252,7 @@ export default function SweatBoard({
               <button type="button" className={s.showMore} aria-expanded={showOthers} onClick={() => setShowOthers(!showOthers)}>
                 {showOthers ? 'Hide other games' : `Show ${otherGames.length} ${otherGames.length === 1 ? 'game' : 'games'} nobody picked`}
               </button>
-              {showOthers && renderGames(otherGames)}
+              <Reveal open={showOthers}>{renderGames(otherGames)}</Reveal>
             </>
           ) : renderGames(games)}
           {games.length === 0 && <p className={s.empty}>Live scores and everyone’s picks show here on game days.</p>}

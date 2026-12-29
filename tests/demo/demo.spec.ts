@@ -1,4 +1,4 @@
-import { expect, test, type Page } from '@playwright/test'
+import { expect, test, type Locator, type Page } from '@playwright/test'
 
 const login = async (page: Page, next = '/admin') => {
   await page.goto(`/login?next=${next}`)
@@ -102,7 +102,56 @@ test('the logo always goes to the top of the home page', async ({ browser }) => 
   await page.getByRole('button', { name: 'Open menu' }).tap()
   await logo.tap()
   await expect(page.getByRole('navigation', { name: 'Menu' })).toHaveCount(0)
+  // The menu eases open and shut instead of appearing and vanishing. Partway
+  // through each, some of it shows and some does not.
+  const cut = () => page.locator('#site-menu').evaluate((menu) => {
+    const [slide] = menu.getAnimations()
+    slide.pause()
+    slide.currentTime = 160
+    const bottom = getComputedStyle(menu).clipPath.match(/([\d.]+)%/)
+    slide.play()
+    return Number(bottom?.[1])
+  })
+  for (const name of ['Open menu', 'Close menu']) {
+    await page.getByRole('button', { name }).tap()
+    const hidden = await cut()
+    expect(hidden).toBeGreaterThan(0)
+    expect(hidden).toBeLessThan(100)
+  }
+  await expect(page.locator('#site-menu')).toHaveCount(0)
   // The whole height of the bar is the logo's, not just the letters.
   expect((await logo.boundingBox())!.height).toBeGreaterThanOrEqual(44)
   await phone.close()
+})
+
+test('what a tap opens grows and shrinks instead of jumping', async ({ page }) => {
+  // Hold the movement halfway, read the height, then let it finish.
+  const halfway = (panel: Locator) => panel.evaluate((el) => {
+    const moves = el.getAnimations()
+    for (const move of moves) { move.pause(); move.currentTime = 120 }
+    const height = el.getBoundingClientRect().height
+    for (const move of moves) move.finish()
+    return height
+  })
+  await page.goto('/')
+  const rules = page.locator('#rules details')
+  const list = rules.locator('> div')
+  await expect(list).toBeHidden()
+  for (const open of [true, false]) {
+    await page.getByText('All rules').click()
+    const height = await halfway(list)
+    expect(height).toBeGreaterThan(0)
+    if (open) {
+      await expect(list.getByRole('listitem').first()).toBeVisible()
+      expect((await list.boundingBox())!.height).toBeGreaterThan(height)
+    }
+  }
+  await expect(rules).not.toHaveAttribute('open')
+
+  await page.goto('/sweat')
+  await page.getByRole('button', { name: 'Show names' }).first().click()
+  const names = page.locator('[class*=scoreNames]')
+  await expect(names.first()).toBeVisible()
+  await page.getByRole('button', { name: 'Hide names' }).first().click()
+  await expect(names).toHaveCount(0)
 })

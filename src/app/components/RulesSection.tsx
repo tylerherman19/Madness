@@ -1,5 +1,6 @@
 import { capabilitiesFor, type PoolConfig } from '@/lib/competition'
 import { isMarch2027, MARCH_2027_RULES } from '@/lib/march2027'
+import { RevealDetails } from './Reveal'
 import s from './pp.module.css'
 
 // The house rules, phrased from the pool's stored configuration so they always
@@ -64,8 +65,7 @@ export default function RulesSection({ pool }: { pool: PoolConfig }) {
         {pool.final_result.winners.length > 1 ? ', split pot' : ', full pot'}
       </p> : null}
       <p className={s.ruleShort}>{shortRules(pool)}</p>
-      <details className={s.ruleAll}>
-      <summary>All rules</summary>
+      <RevealDetails className={s.ruleAll} summary="All rules">
       <ul className={s.ruleList}>
         {rules.map((rule) => (
           <li key={rule.title}>
@@ -73,7 +73,7 @@ export default function RulesSection({ pool }: { pool: PoolConfig }) {
           </li>
         ))}
       </ul>
-      </details>
+      </RevealDetails>
     </section>
   )
 }

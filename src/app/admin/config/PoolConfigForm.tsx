@@ -2,7 +2,7 @@
 
 import { useState } from 'react'
 import { useRouter } from 'next/navigation'
-import Modal from '@/app/components/Modal'
+import Modal, { ModalSlot } from '@/app/components/Modal'
 import {
   COMPETITION_COPY,
   MODE_LABEL,
@@ -493,7 +493,7 @@ export default function PoolConfigForm({ pool }: { pool: PoolConfig }) {
         </div>
       </section>
 
-      {pendingMode && (
+      <ModalSlot>{pendingMode && (
         <ModeSwitchDialog
           from={mode}
           to={pendingMode}
@@ -504,7 +504,7 @@ export default function PoolConfigForm({ pool }: { pool: PoolConfig }) {
           onCancel={closeDialog}
           onConfirm={confirmModeSwitch}
         />
-      )}
+      )}</ModalSlot>
     </div>
   )
 }

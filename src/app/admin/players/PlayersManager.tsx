@@ -4,7 +4,7 @@ import { useState, type FormEvent } from 'react'
 import { useRouter } from 'next/navigation'
 import type { Player } from '@/types'
 import { teamColor } from '@/lib/teamColors'
-import Modal from '@/app/components/Modal'
+import Modal, { ModalSlot } from '@/app/components/Modal'
 import { pickChoices, type DayGame } from '@/lib/adminPickChoices'
 import { pairRequest, sameTeams, type SavedHalf } from '@/lib/elitePair'
 import { longDate } from '@/lib/staleDay'
@@ -694,7 +694,7 @@ export default function PlayersManager({ players, activeWeekId, activeWeekNumber
       </div>
 
       {/* Late player signup modal */}
-      {showAdd && (
+      <ModalSlot>{showAdd && (
         <Modal titleId="add-player-title" onClose={() => setShowAdd(false)}>
           <form onSubmit={addPlayer} className="card p-6 w-full max-w-sm space-y-4" style={{ background: 'var(--surface)' }}>
             <div>
@@ -765,10 +765,10 @@ export default function PlayersManager({ players, activeWeekId, activeWeekNumber
             </div>
           </form>
         </Modal>
-      )}
+      )}</ModalSlot>
 
       {/* Admin pick modal */}
-      {pickModal && (
+      <ModalSlot>{pickModal && (
         <Modal titleId="pick-modal-title" onClose={() => setPickModal(null)}>
           <div className="card p-6 w-full max-w-sm space-y-4" style={{ background: 'var(--surface)' }}>
             <h3 id="pick-modal-title" className="font-display text-2xl" style={{ color: 'var(--ink)' }}>
@@ -829,10 +829,10 @@ export default function PlayersManager({ players, activeWeekId, activeWeekNumber
             </div>
           </div>
         </Modal>
-      )}
+      )}</ModalSlot>
 
       {/* One-time reset link: shown once, never retrievable again */}
-      {resetLink && (
+      <ModalSlot>{resetLink && (
         <Modal titleId="reset-link-title" onClose={() => setResetLink(null)}>
           <div className="card p-6 w-full max-w-sm space-y-4" style={{ background: 'var(--surface)' }}>
             <h3 id="reset-link-title" className="font-display text-2xl" style={{ color: 'var(--ink)' }}>Reset link for {resetLink.fullName}</h3>
@@ -866,10 +866,10 @@ export default function PlayersManager({ players, activeWeekId, activeWeekNumber
             {linkCopied && <p role="status" className="text-xs" style={{ color: 'var(--success)' }}>Link copied to the clipboard.</p>}
           </div>
         </Modal>
-      )}
+      )}</ModalSlot>
 
       {/* Edit player modal */}
-      {editModal && (
+      <ModalSlot>{editModal && (
         <Modal titleId="edit-player-title" onClose={() => setEditModal(null)}>
           <div className="card p-6 w-full max-w-sm space-y-4" style={{ background: 'var(--surface)' }}>
             <h3 id="edit-player-title" className="font-display text-2xl" style={{ color: 'var(--ink)' }}>Edit Player</h3>
@@ -915,7 +915,7 @@ export default function PlayersManager({ players, activeWeekId, activeWeekNumber
             </div>
           </div>
         </Modal>
-      )}
+      )}</ModalSlot>
       <nav aria-label="Player pages"><button onClick={()=>setPage(p=>Math.max(0,p-1))} disabled={page===0}>Previous</button> <span>{filtered.length} matching entries · page {page+1}</span> <button onClick={()=>setPage(p=>p+1)} disabled={(page+1)*50>=filtered.length}>Next</button></nav>
     </div>
   )
