@@ -167,7 +167,7 @@ export default async function Today() {
         )}
         {session
           ? action && <Link className={s.cta} href={action.href}>{action.label}</Link>
-          : <Link className={s.cta} href={closed ? '/login' : '/signup'}>{closed ? 'Log in' : 'Join pool'}</Link>}
+          : <Link className={s.cta} href={closed ? '/login' : '/signup'}>{closed ? 'Log in' : 'Join the pool'}</Link>}
       </section>
 
       {timeline.length > 1 && !beforeStart && <SurvivalTimeline columns={timeline} max={timelineMax} />}

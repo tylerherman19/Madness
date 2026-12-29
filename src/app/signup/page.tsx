@@ -1,6 +1,8 @@
 import { pageMetadata } from '@/lib/site'
 import Link from 'next/link'
 import AuthShell from '@/app/components/AuthShell'
+import { isMarch2027 } from '@/lib/march2027'
+import { getPoolConfig } from '@/lib/pool'
 import { haveSignupsClosed } from '@/lib/season'
 import SignupForm from './SignupForm'
 
@@ -17,14 +19,11 @@ export default async function SignupPage() {
 
   if (signupsClosed) {
     return (
-      <AuthShell title="Sign-ups are closed" description="New entries closed when the first game day locked.">
-        <div className="space-y-4">
-          <p>Already in the pool? Log in to see your entry and make your pick.</p>
-          <Link href="/login" className="btn-primary w-full py-3">Log in</Link>
-        </div>
+      <AuthShell title="Sign-ups are closed" description="The first games have started.">
+        <Link href="/login" className="btn-primary w-full py-3">Log in</Link>
       </AuthShell>
     )
   }
 
-  return <SignupForm />
+  return <SignupForm march2027={isMarch2027(await getPoolConfig())} />
 }
